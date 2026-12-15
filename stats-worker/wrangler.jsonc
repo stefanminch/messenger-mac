@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "messenger-install-stats",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  // Only reachable through the custom domain, so the zone's WAF rate-limit
+  // rule (scripts/apply-waf-rule.sh) always applies.
+  "routes": [{ "pattern": "install-stats.looming.run", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "messenger-install-stats",
+      "database_id": "bd081ff0-b383-4b55-b82a-488459b34222",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Comma-separated app versions accepted; add each new release before shipping it.
+    "ALLOWED_VERSIONS": "1.4.0",
+    "DAILY_IP_LIMIT": "20"
+  },
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}

@@ -16,6 +16,7 @@
   "build": {
     "appId": "com.stefan.messenger",
     "productName": "MessengerApp",
+    "files": ["**/*", "!stats-worker/**"],
     "mac": {
       "category": "public.app-category.social-networking",
       "icon": "icon.icns",

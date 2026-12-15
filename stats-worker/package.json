@@ -1,0 +1,16 @@
+{
+  "name": "messenger-install-stats",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler d1 migrations apply messenger-install-stats --remote && wrangler deploy",
+    "waf": "sh scripts/apply-waf-rule.sh",
+    "types": "wrangler types",
+    "check": "wrangler types --check && tsc --noEmit",
+    "stats": "wrangler d1 execute messenger-install-stats --remote --command=\"$(cat queries/stats.sql)\""
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "wrangler": "^4.173.1"
+  }
+}

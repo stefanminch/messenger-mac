@@ -1,9 +1,11 @@
 const { app, BrowserWindow, shell, Menu, session, dialog, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 const CURRENT_VERSION = app.getVersion();
 const GITHUB_REPO = 'stefanminch/messenger-mac';
+const STATS_URL = 'https://install-stats.looming.run/v1/event';
 
 // Set app data path explicitly
 app.setPath('userData', path.join(app.getPath('appData'), 'MessengerApp'));
@@ -13,14 +15,6 @@ let mainWindow;
 // Settings file path
 const settingsPath = path.join(app.getPath('userData'), 'settings.json');
 
-// Generate unique install ID
-function generateInstallId() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0;
-    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-  });
-}
-
 // Load settings
 function loadSettings() {
   try {
@@ -28,7 +22,7 @@ function loadSettings() {
       return JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     }
   } catch (e) {}
-  return { sidebarVisible: true, hasSeenWelcome: false, installId: generateInstallId(), lastPingDate: null };
+  return { sidebarVisible: true, hasSeenWelcome: false, installId: crypto.randomUUID() };
 }
 
 // Save settings
@@ -40,7 +34,43 @@ function saveSettings(settings) {
 
 let settings = loadSettings();
 
-// Check for updates and track usage
+// Anonymous usage stats (packaged builds only): one event per launch, plus one
+// per install until the server accepts it. The install ID never leaves the
+// machine; only sha256(installId + UTC day) is sent, so days cannot be linked.
+function sendStatsEvent(event, onAccepted) {
+  const day = new Date().toISOString().split('T')[0];
+  const request = net.request({ method: 'POST', url: STATS_URL });
+  request.setHeader('User-Agent', `MessengerApp/${CURRENT_VERSION}`);
+  request.setHeader('Content-Type', 'application/json');
+  request.on('response', (response) => {
+    response.on('data', () => {});
+    if (response.statusCode === 204 && onAccepted) onAccepted();
+  });
+  request.on('error', () => {});
+  request.end(JSON.stringify({
+    event,
+    install_hash: crypto.createHash('sha256').update(settings.installId + day).digest('hex'),
+    app_version: CURRENT_VERSION,
+    os_version: process.getSystemVersion()
+  }));
+}
+
+function reportUsage() {
+  if (!app.isPackaged) return;
+  if (!settings.installId) {
+    settings.installId = crypto.randomUUID();
+    saveSettings(settings);
+  }
+  sendStatsEvent('app_started');
+  if (!settings.installRegistered) {
+    sendStatsEvent('install_registered', () => {
+      settings.installRegistered = true;
+      saveSettings(settings);
+    });
+  }
+}
+
+// Check for updates
 function checkForUpdates(silent = false) {
   const request = net.request({
     method: 'GET',
@@ -84,36 +114,6 @@ function checkForUpdates(silent = false) {
 
   request.on('error', () => {});
   request.end();
-
-  // Track unique daily active users (per-day counter for history)
-  const today = new Date().toISOString().split('T')[0];
-  if (settings.lastPingDate !== today) {
-    if (!settings.installId) {
-      settings.installId = generateInstallId();
-    }
-    settings.lastPingDate = today;
-    saveSettings(settings);
-
-    // Ping daily counter (e.g., daily-2025-12-26)
-    const dailyPing = net.request({
-      method: 'GET',
-      url: `https://api.counterapi.dev/v1/messenger-mac/daily-${today}/up`
-    });
-    dailyPing.on('error', () => {});
-    dailyPing.end();
-
-    // Also ping total unique users (first time only)
-    if (!settings.countedAsUser) {
-      settings.countedAsUser = true;
-      saveSettings(settings);
-      const totalPing = net.request({
-        method: 'GET',
-        url: 'https://api.counterapi.dev/v1/messenger-mac/total-users/up'
-      });
-      totalPing.on('error', () => {});
-      totalPing.end();
-    }
-  }
 }
 
 // Show welcome window on first launch
@@ -470,6 +470,7 @@ function createMenu() {
 app.whenReady().then(() => {
   createMenu();
   createWindow();
+  reportUsage();
 
   // Show welcome window on first launch
   if (!settings.hasSeenWelcome) {

@@ -21,7 +21,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 - **Persistent Login** - Stay logged in between app restarts
 - **Native Notifications** - Get notified of new messages
 - **Minimal & Fast** - Lightweight app with low memory footprint
-- **Privacy Focused** - No tracking, no analytics, no data collection
+- **Privacy Focused** - No accounts, no personal data. The app sends one anonymous launch event (app version, macOS version, and a hash that changes daily) so I can see how many people use it. The receiving server is in [`stats-worker/`](stats-worker/).
 - **Dark Mode Support** - Follows your macOS appearance settings
 - **External Links** - Shared links open in your default browser
 - **Power Saving Mode** - Automatically throttles when in background to reduce CPU/battery usage
