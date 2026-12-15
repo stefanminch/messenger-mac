@@ -4,6 +4,8 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 
 **Why this exists:** Meta discontinued the official Messenger desktop app. This is a lightweight replacement that lets you use Messenger without keeping a browser tab open.
 
+**Works after the messenger.com shutdown:** Meta retired messenger.com in April 2026. Since v1.5.0 the app opens [facebook.com/messages](https://www.facebook.com/messages/) instead: log in with your Facebook account and you land straight in your chats.
+
 <img src="icon.png" width="128" alt="Messenger for Mac">
 
 ## Download
