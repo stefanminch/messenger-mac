@@ -1,5 +1,12 @@
 # Release Notes
 
+## v1.5.1 (2026-12-15)
+
+### Bug Fixes
+- **Chat list missing** - If you had hidden the sidebar in an older version, the chat list stayed hidden after updating. It now shows by default; Cmd+Shift+S still hides it.
+
+---
+
 ## v1.5.0 (2026-12-15)
 
 ### Bug Fixes

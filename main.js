@@ -48,7 +48,7 @@ function loadSettings() {
       return JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     }
   } catch (e) {}
-  return { sidebarVisible: true, hasSeenWelcome: false, installId: crypto.randomUUID() };
+  return { chatListVisible: true, hasSeenWelcome: false, installId: crypto.randomUUID() };
 }
 
 // Save settings
@@ -59,6 +59,10 @@ function saveSettings(settings) {
 }
 
 let settings = loadSettings();
+// The old sidebarVisible setting hid messenger.com's icon strip. On facebook.com the toggle
+// hides the whole chat list, so it starts over as chatListVisible instead of inheriting it.
+delete settings.sidebarVisible;
+settings.chatListVisible ??= true;
 
 // Anonymous usage stats (packaged builds only): one event per launch, plus one
 // per install until the server accepts it. The install ID never leaves the
@@ -362,10 +366,10 @@ app.on('web-contents-created', (event, contents) => {
   });
 });
 
-// Toggle left sidebar visibility
+// Toggle the chat list
 function toggleLeftSidebar() {
   if (!mainWindow) return;
-  settings.sidebarVisible = !settings.sidebarVisible;
+  settings.chatListVisible = !settings.chatListVisible;
   saveSettings(settings);
   applySidebarState();
 }
@@ -380,9 +384,9 @@ function applySidebarState({ newDocument = false } = {}) {
   const { webContents } = mainWindow;
   sidebarUpdate = sidebarUpdate.then(async () => {
     if (newDocument) sidebarCssKey = null;
-    if (!settings.sidebarVisible && !sidebarCssKey) {
+    if (!settings.chatListVisible && !sidebarCssKey) {
       sidebarCssKey = await webContents.insertCSS(SIDEBAR_HIDDEN_CSS);
-    } else if (settings.sidebarVisible && sidebarCssKey) {
+    } else if (settings.chatListVisible && sidebarCssKey) {
       await webContents.removeInsertedCSS(sidebarCssKey);
       sidebarCssKey = null;
     }
