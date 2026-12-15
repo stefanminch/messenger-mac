@@ -8,7 +8,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 
 ## Download
 
-**[Download Messenger for Mac v1.3.0 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.3.0/MessengerApp-1.3.0.dmg)** | macOS 10.13+
+**[Download Messenger for Mac v1.3.0 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.3.0/MessengerApp-1.3.0.dmg)** | macOS 13+ · Apple Silicon and Intel
 
 [![GitHub Release](https://img.shields.io/github/v/release/stefanminch/messenger-mac)](https://github.com/stefanminch/messenger-mac/releases)
 
@@ -55,7 +55,7 @@ All settings (sidebar visibility) are persisted across app restarts.
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22.12+
 - npm or yarn
 
 ### Steps

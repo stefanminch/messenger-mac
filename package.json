@@ -5,27 +5,36 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --mac"
+    "build": "electron-builder --mac --publish never"
   },
   "author": "Stefan",
   "license": "MIT",
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.stefan.messenger",
     "productName": "MessengerApp",
-    "files": ["**/*", "!stats-worker/**"],
+    "files": [
+      "main.js"
+    ],
     "mac": {
       "category": "public.app-category.social-networking",
       "icon": "icon.icns",
-      "target": ["dmg", "zip"],
+      "target": [
+        { "target": "dmg", "arch": ["universal"] },
+        { "target": "zip", "arch": ["universal"] }
+      ],
+      "artifactName": "${productName}-${version}-mac.${ext}",
+      "minimumSystemVersion": "13.0",
+      "electronLanguages": ["en"],
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
-      "notarize": {
-        "teamId": "X5F8PB64J5"
-      }
+      "notarize": true
+    },
+    "dmg": {
+      "artifactName": "${productName}-${version}.${ext}"
     }
   }
 }

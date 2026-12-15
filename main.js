@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu, session, dialog, net } = require('electron');
+const { app, BrowserWindow, shell, Menu, session, dialog, net, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -6,9 +6,26 @@ const crypto = require('crypto');
 const CURRENT_VERSION = app.getVersion();
 const GITHUB_REPO = 'stefanminch/messenger-mac';
 const STATS_URL = 'https://install-stats.looming.run/v1/event';
+const MESSENGER_DOMAINS = ['messenger.com', 'facebook.com'];
+// Notifications, camera/microphone for calls, fullscreen video, copying to the clipboard,
+// and choosing the call audio output. Everything else is denied.
+const GRANTED_PERMISSIONS = {
+  notifications: true,
+  media: true,
+  fullscreen: true,
+  'clipboard-sanitized-write': true,
+  'speaker-selection': true
+};
+const SIDEBAR_HIDDEN_CSS = '[aria-label="Inbox switcher"] { display: none !important; }';
 
 // Set app data path explicitly
 app.setPath('userData', path.join(app.getPath('appData'), 'MessengerApp'));
+
+// Present as plain Chrome: drop the Electron and app tokens from the user agent
+app.userAgentFallback = app.userAgentFallback.replace(new RegExp(` (Electron|${app.getName()})/\\S+`, 'g'), '');
+
+// v1.3.0 and earlier appended every cookie change to this file without bound
+fs.rm(path.join(app.getPath('userData'), 'cookies.log'), { force: true }, () => {});
 
 let mainWindow;
 
@@ -202,72 +219,71 @@ function showWelcomeWindow() {
   });
 }
 
+// True for messenger.com, facebook.com and their subdomains
+function isMessengerHost(hostname) {
+  return MESSENGER_DOMAINS.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+}
+
+// Session-wide handlers, registered once rather than per window
+function setupSession() {
+  const ses = session.defaultSession;
+
+  // Keep the login across restarts: make Facebook/Messenger session cookies persistent (1 year)
+  ses.cookies.on('changed', (event, cookie, cause, removed) => {
+    const host = cookie.domain.replace(/^\./, '');
+    if (removed || !cookie.session || !isMessengerHost(host)) return;
+    ses.cookies.set({
+      url: `https://${host}${cookie.path}`,
+      name: cookie.name,
+      value: cookie.value,
+      domain: cookie.domain,
+      path: cookie.path,
+      secure: cookie.secure,
+      httpOnly: cookie.httpOnly,
+      sameSite: cookie.sameSite || 'no_restriction',
+      expirationDate: Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60
+    }).catch(() => {});
+  });
+
+  // Grant only Messenger's permissions, and only to Messenger/Facebook frames
+  ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    let host = '';
+    try {
+      host = new URL(details.requestingUrl).hostname;
+    } catch (e) {}
+    callback(Object.hasOwn(GRANTED_PERMISSIONS, permission) && isMessengerHost(host));
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 400,
     minHeight: 600,
+    // Show once Messenger has painted, on a matching background, to avoid a white flash
+    show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#242526' : '#ffffff',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      // Cache compiled scripts on first run so later launches parse Messenger's JS faster
+      v8CacheOptions: 'bypassHeatCheck'
     }
   });
-
-  // Log file path
-  const logFile = path.join(app.getPath('userData'), 'cookies.log');
-  const log = (msg) => {
-    const line = `${new Date().toISOString()} - ${msg}\n`;
-    fs.appendFileSync(logFile, line);
-  };
-
-  // Convert session cookies to persistent cookies
-  session.defaultSession.cookies.on('changed', (event, cookie, cause, removed) => {
-    const isFacebookDomain = cookie.domain.includes('facebook.com') || cookie.domain.includes('messenger.com');
-    log(`Cookie: ${cookie.name} | domain: ${cookie.domain} | session: ${cookie.session} | removed: ${removed}`);
-
-    if (!removed && cookie.session && isFacebookDomain) {
-      // Make session cookie persistent (expire in 1 year)
-      const persistentCookie = {
-        url: `https://${cookie.domain.startsWith('.') ? cookie.domain.slice(1) : cookie.domain}${cookie.path}`,
-        name: cookie.name,
-        value: cookie.value,
-        domain: cookie.domain,
-        path: cookie.path,
-        secure: cookie.secure,
-        httpOnly: cookie.httpOnly,
-        sameSite: cookie.sameSite || 'no_restriction',
-        expirationDate: Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60
-      };
-      log(`Converting to persistent: ${cookie.name}`);
-      session.defaultSession.cookies.set(persistentCookie).catch(err => log(`Cookie error: ${err}`));
-    }
-  });
+  mainWindow.once('ready-to-show', () => mainWindow.show());
 
   // Load Facebook Messenger
   mainWindow.loadURL('https://www.messenger.com');
 
-  // Apply sidebar state when page finishes loading
-  mainWindow.webContents.on('did-finish-load', () => {
-    setTimeout(() => applySidebarState(), 1000);
-  });
+  // Inserted CSS does not survive a new document, so re-apply the sidebar state on each one
+  mainWindow.webContents.on('dom-ready', () => applySidebarState({ newDocument: true }));
 
-  // Power saving: throttle when window is hidden/minimized/unfocused
-  mainWindow.on('blur', () => {
-    mainWindow.webContents.setBackgroundThrottling(true);
-  });
-
-  mainWindow.on('focus', () => {
-    mainWindow.webContents.setBackgroundThrottling(false);
-  });
-
-  mainWindow.on('minimize', () => {
-    mainWindow.webContents.setBackgroundThrottling(true);
-  });
-
-  mainWindow.on('restore', () => {
-    mainWindow.webContents.setBackgroundThrottling(false);
+  // Dock badge from the "(N)" unread count Messenger puts in the page title.
+  // Event-driven only: no timers or page scripts wake the throttled background page.
+  mainWindow.on('page-title-updated', (event, title) => {
+    const match = title.match(/^\((\d+)\)/);
+    app.setBadgeCount(match ? parseInt(match[1], 10) : 0);
   });
 
   // Check if URL is a Messenger/Facebook redirect link and extract real URL
@@ -329,18 +345,23 @@ function toggleLeftSidebar() {
   applySidebarState();
 }
 
-// Apply sidebar visibility state
-function applySidebarState() {
+let sidebarCssKey = null;
+let sidebarUpdate = Promise.resolve();
+
+// Hide the sidebar with an inserted stylesheet, which survives Messenger re-rendering it.
+// Updates are chained so rapid toggles cannot leave a stray stylesheet behind.
+function applySidebarState({ newDocument = false } = {}) {
   if (!mainWindow) return;
-  const visible = settings.sidebarVisible;
-  mainWindow.webContents.executeJavaScript(`
-    (function() {
-      const sidebar = document.querySelector('[aria-label="Inbox switcher"]');
-      if (sidebar) {
-        sidebar.style.display = ${visible} ? '' : 'none';
-      }
-    })();
-  `).catch(() => {});
+  const { webContents } = mainWindow;
+  sidebarUpdate = sidebarUpdate.then(async () => {
+    if (newDocument) sidebarCssKey = null;
+    if (!settings.sidebarVisible && !sidebarCssKey) {
+      sidebarCssKey = await webContents.insertCSS(SIDEBAR_HIDDEN_CSS);
+    } else if (settings.sidebarVisible && sidebarCssKey) {
+      await webContents.removeInsertedCSS(sidebarCssKey);
+      sidebarCssKey = null;
+    }
+  }).catch(() => {});
 }
 
 // Create new message
@@ -469,6 +490,7 @@ function createMenu() {
 
 app.whenReady().then(() => {
   createMenu();
+  setupSession();
   createWindow();
   reportUsage();
 
@@ -493,7 +515,15 @@ app.on('window-all-closed', () => {
   }
 });
 
-// Flush cookies before quitting
-app.on('before-quit', async () => {
-  await session.defaultSession.cookies.flushStore();
+// Clear the badge and flush cookies before quitting. Electron does not wait for async
+// before-quit handlers, so hold the quit until the flush finishes, then quit again.
+let cookiesFlushed = false;
+app.on('before-quit', (event) => {
+  if (cookiesFlushed) return;
+  event.preventDefault();
+  app.setBadgeCount(0);
+  session.defaultSession.cookies.flushStore().finally(() => {
+    cookiesFlushed = true;
+    app.quit();
+  });
 });
