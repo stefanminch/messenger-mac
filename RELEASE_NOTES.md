@@ -1,5 +1,28 @@
 # Release Notes
 
+## v1.4.0 (2026-12-15)
+
+### Improvements
+- **Native Apple Silicon** - Universal app for Apple Silicon and Intel Macs, no more Rosetta translation
+- **Electron 45** - Updated engine (Chromium 156) for better performance and security
+- **Lower Battery Use** - The unread badge no longer polls the page in the background
+- **Faster Launch** - No white flash on startup, and Messenger's scripts are cached between launches
+- **Sidebar Toggle** - Hidden sidebar stays hidden when Messenger redraws the page
+- **Update Check** - Checks for new versions daily while the app is running, not only at launch
+
+### Bug Fixes
+- Login now persists reliably: cookies are saved before the app quits
+- Removed a debug log that recorded every cookie change to disk
+- Website permissions limited to what Messenger needs (notifications, camera and microphone for calls)
+
+### Privacy
+- Sends one anonymous launch event (app version, macOS version, daily-changing hash) to count active users. No accounts or personal data. Server code is in `stats-worker/`.
+
+### Requirements
+- macOS 13 Ventura or later
+
+---
+
 ## v1.3.0 (2025-12-27)
 
 ### New Features

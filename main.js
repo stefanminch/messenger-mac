@@ -87,8 +87,23 @@ function reportUsage() {
   }
 }
 
-// Check for updates
+// True when version a (e.g. "1.10.0") is newer than version b
+function isNewerVersion(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff > 0;
+  }
+  return false;
+}
+
+// Check for updates (only prompts for a release newer than the running version)
 function checkForUpdates(silent = false) {
+  // Without a parent window the dialog is app-modal and blocks the main process on macOS;
+  // skip background checks while the window is closed, the next one catches up.
+  if (silent && !mainWindow) return;
+
   const request = net.request({
     method: 'GET',
     url: `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`
@@ -102,9 +117,9 @@ function checkForUpdates(silent = false) {
     response.on('end', () => {
       try {
         const release = JSON.parse(data);
-        const latestVersion = release.tag_name.replace('v', '');
+        const latestVersion = release.tag_name.replace(/^v/, '');
 
-        if (latestVersion !== CURRENT_VERSION) {
+        if (isNewerVersion(latestVersion, CURRENT_VERSION)) {
           dialog.showMessageBox(mainWindow, {
             type: 'info',
             title: 'Update Available',
@@ -499,8 +514,9 @@ app.whenReady().then(() => {
     setTimeout(() => showWelcomeWindow(), 1500);
   }
 
-  // Check for updates silently on startup
+  // Check for updates silently on startup, then daily: the app often stays open for weeks
   setTimeout(() => checkForUpdates(true), 5000);
+  setInterval(() => checkForUpdates(true), 24 * 60 * 60 * 1000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
