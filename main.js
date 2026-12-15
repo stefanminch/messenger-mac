@@ -7,6 +7,8 @@ const CURRENT_VERSION = app.getVersion();
 const GITHUB_REPO = 'stefanminch/messenger-mac';
 const STATS_URL = 'https://install-stats.looming.run/v1/event';
 const MESSENGER_DOMAINS = ['messenger.com', 'facebook.com'];
+// messenger.com was retired in April 2026; Messenger on the web lives here now
+const MESSAGES_URL = 'https://www.facebook.com/messages/';
 // Notifications, camera/microphone for calls, fullscreen video, copying to the clipboard,
 // and choosing the call audio output. Everything else is denied.
 const GRANTED_PERMISSIONS = {
@@ -16,7 +18,14 @@ const GRANTED_PERMISSIONS = {
   'clipboard-sanitized-write': true,
   'speaker-selection': true
 };
-const SIDEBAR_HIDDEN_CSS = '[aria-label="Inbox switcher"] { display: none !important; }';
+// The "sidebar" on facebook.com/messages is the chat list: the navigation holding thread links.
+// Selectors avoid aria-labels, which are translated into the user's Facebook language.
+const SIDEBAR_HIDDEN_CSS = '[role="navigation"]:has(a[href*="/t/"]) { display: none !important; }';
+// Unread chats in the chat list: Messenger shows their name and preview in bold
+const UNREAD_CHATS_SCRIPT = `[...document.querySelectorAll('[role="navigation"] [role="row"]')]
+  .filter((row) => row.querySelector('a[href*="/t/"]') &&
+    [...row.querySelectorAll('a span')].some((s) => s.textContent.trim().length > 1 && Number(getComputedStyle(s).fontWeight) >= 600))
+  .length`;
 
 // Set app data path explicitly
 app.setPath('userData', path.join(app.getPath('appData'), 'MessengerApp'));
@@ -288,69 +297,70 @@ function createWindow() {
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
 
-  // Load Facebook Messenger
-  mainWindow.loadURL('https://www.messenger.com');
+  mainWindow.loadURL(MESSAGES_URL);
 
   // Inserted CSS does not survive a new document, so re-apply the sidebar state on each one
   mainWindow.webContents.on('dom-ready', () => applySidebarState({ newDocument: true }));
 
-  // Dock badge from the "(N)" unread count Messenger puts in the page title.
-  // Event-driven only: no timers or page scripts wake the throttled background page.
-  mainWindow.on('page-title-updated', (event, title) => {
-    const match = title.match(/^\((\d+)\)/);
-    app.setBadgeCount(match ? parseInt(match[1], 10) : 0);
-  });
-
-  // Check if URL is a Messenger/Facebook redirect link and extract real URL
-  function getExternalUrl(url) {
-    try {
-      const parsed = new URL(url);
-      // Handle l.messenger.com and l.facebook.com redirect links
-      if (parsed.hostname === 'l.messenger.com' || parsed.hostname === 'l.facebook.com') {
-        const realUrl = parsed.searchParams.get('u');
-        if (realUrl) return realUrl;
-      }
-    } catch (e) {}
-    return null;
-  }
-
-  // Check if URL should stay in app
-  function isInternalUrl(url) {
-    return url.includes('messenger.com') && !url.includes('l.messenger.com');
-  }
-
-  // Handle external links - open in default browser
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const externalUrl = getExternalUrl(url);
-    if (externalUrl) {
-      shell.openExternal(externalUrl);
-      return { action: 'deny' };
-    }
-    if (!isInternalUrl(url)) {
-      shell.openExternal(url);
-      return { action: 'deny' };
-    }
-    return { action: 'allow' };
-  });
-
-  // Handle navigation to external sites
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    const externalUrl = getExternalUrl(url);
-    if (externalUrl) {
-      event.preventDefault();
-      shell.openExternal(externalUrl);
-      return;
-    }
-    if (!isInternalUrl(url)) {
-      event.preventDefault();
-      shell.openExternal(url);
-    }
+  // Dock badge: unread chats. facebook.com's "(N)" title count also includes Facebook
+  // notifications, so a title change only triggers a recount of the chat list. No timers,
+  // so the throttled background page is not woken up; stale recounts are ignored.
+  let badgeRequest = 0;
+  mainWindow.on('page-title-updated', () => {
+    const request = ++badgeRequest;
+    mainWindow.webContents.executeJavaScript(UNREAD_CHATS_SCRIPT)
+      .then((count) => {
+        if (request === badgeRequest) app.setBadgeCount(count);
+      })
+      .catch(() => {});
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 }
+
+// Facebook/Messenger pages stay in the app (chats, login, 2FA and captcha checkpoints, calls)
+function isInternalUrl(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' && isMessengerHost(hostname) &&
+      hostname !== 'l.facebook.com' && hostname !== 'l.messenger.com';
+  } catch (e) {
+    return false;
+  }
+}
+
+// Open a link in the default browser, unwrapping Facebook's l.facebook.com redirector.
+// Only web and mail links: pages must not be able to launch other URL schemes.
+function openInBrowser(url) {
+  let target;
+  try {
+    target = new URL(url);
+    if (target.hostname === 'l.facebook.com' || target.hostname === 'l.messenger.com') {
+      const realUrl = target.searchParams.get('u');
+      if (realUrl) target = new URL(realUrl);
+    }
+  } catch (e) {
+    return;
+  }
+  if (['https:', 'http:', 'mailto:'].includes(target.protocol)) shell.openExternal(target.href);
+}
+
+// One link policy for every window, including the call windows Messenger opens
+app.on('web-contents-created', (event, contents) => {
+  contents.setWindowOpenHandler(({ url }) => {
+    // Calls open about:blank first, then navigate it to the call page
+    if (url === 'about:blank' || isInternalUrl(url)) return { action: 'allow' };
+    openInBrowser(url);
+    return { action: 'deny' };
+  });
+  contents.on('will-navigate', (event, url) => {
+    if (isInternalUrl(url)) return;
+    event.preventDefault();
+    openInBrowser(url);
+  });
+});
 
 // Toggle left sidebar visibility
 function toggleLeftSidebar() {
@@ -452,6 +462,18 @@ function createMenu() {
       submenu: [
         { role: 'reload' },
         { role: 'forceReload' },
+        { type: 'separator' },
+        {
+          label: 'Back',
+          accelerator: 'CmdOrCtrl+[',
+          click: () => mainWindow?.webContents.navigationHistory.canGoBack() && mainWindow.webContents.navigationHistory.goBack()
+        },
+        {
+          label: 'Forward',
+          accelerator: 'CmdOrCtrl+]',
+          click: () => mainWindow?.webContents.navigationHistory.canGoForward() && mainWindow.webContents.navigationHistory.goForward()
+        },
+        { label: 'Messages', accelerator: 'CmdOrCtrl+Shift+M', click: () => mainWindow?.loadURL(MESSAGES_URL) },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },

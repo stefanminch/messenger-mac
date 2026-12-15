@@ -8,7 +8,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 
 ## Download
 
-**[Download Messenger for Mac v1.4.0 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.4.0/MessengerApp-1.4.0.dmg)** | macOS 13+ · Apple Silicon and Intel
+**[Download Messenger for Mac v1.5.0 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.5.0/MessengerApp-1.5.0.dmg)** | macOS 13+ · Apple Silicon and Intel
 
 [![GitHub Release](https://img.shields.io/github/v/release/stefanminch/messenger-mac)](https://github.com/stefanminch/messenger-mac/releases)
 
@@ -34,9 +34,11 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 |----------|--------|
 | `Cmd + N` | New message |
 | `Cmd + 1-9` | Switch to conversation 1-9 |
-| `Cmd + Shift + S` | Toggle sidebar visibility |
+| `Cmd + Shift + S` | Show/hide the chat list |
+| `Cmd + [` / `Cmd + ]` | Back / forward |
+| `Cmd + Shift + M` | Back to your chats |
 
-All settings (sidebar visibility) are persisted across app restarts.
+All settings (chat list visibility) are persisted across app restarts.
 
 ## Screenshots
 
@@ -46,7 +48,7 @@ All settings (sidebar visibility) are persisted across app restarts.
 
 ## Installation
 
-1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.4.0/MessengerApp-1.4.0.dmg)
+1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.5.0/MessengerApp-1.5.0.dmg)
 2. Open the DMG
 3. Drag **MessengerApp** to your **Applications** folder
 4. Launch from Applications or Spotlight
@@ -85,10 +87,10 @@ The built app will be in the `dist/` folder.
 ## FAQ
 
 ### Is this the official Messenger app?
-No, this is an unofficial wrapper around messenger.com. It's not affiliated with Meta/Facebook.
+No, this is an unofficial wrapper around facebook.com/messages (Meta retired messenger.com in April 2026). It's not affiliated with Meta/Facebook.
 
 ### Is it safe?
-Yes. The app is signed and notarized by Apple. It simply loads messenger.com in a native window - no modifications to Messenger itself.
+Yes. The app is signed and notarized by Apple. It simply loads facebook.com/messages in a native window - no modifications to Messenger itself.
 
 ### Why use this instead of the browser?
 - Dedicated app in your dock

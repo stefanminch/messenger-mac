@@ -18,7 +18,7 @@
   ],
   "vars": {
     // Comma-separated app versions accepted; add each new release before shipping it.
-    "ALLOWED_VERSIONS": "1.4.0",
+    "ALLOWED_VERSIONS": "1.4.0,1.5.0",
     "DAILY_IP_LIMIT": "20"
   },
   "observability": { "enabled": true, "head_sampling_rate": 1 }

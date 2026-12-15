@@ -1,5 +1,22 @@
 # Release Notes
 
+## v1.5.0 (2026-12-15)
+
+### Bug Fixes
+- **Works again after the messenger.com shutdown** - The app now opens facebook.com/messages, since Meta retired messenger.com in April 2026 (#2)
+- **Login** - Captcha and two-factor verification steps now complete inside the app instead of getting stuck (#1, #4)
+- **Calls** - Voice and video calls open in their own window instead of showing an "about:blank" error (#3)
+- **Unread badge** - Counts unread chats only, not Facebook notifications
+- **Toggle Sidebar** - Cmd+Shift+S now shows/hides the chat list
+
+### New Features
+- **Navigation** - Back (Cmd+[), Forward (Cmd+]) and Messages (Cmd+Shift+M) in the View menu
+
+### Security
+- Links open in your browser only when they are web or email links
+
+---
+
 ## v1.4.0 (2026-12-15)
 
 ### Improvements
