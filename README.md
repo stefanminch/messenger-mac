@@ -20,6 +20,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 - **No Browser Required** - Access Messenger without opening Chrome, Safari, or Firefox
 - **Persistent Login** - Stay logged in between app restarts
 - **Native Notifications** - Get notified of new messages
+- **Voice & Video Calls** - Call anyone from a chat; each call opens in its own window
 - **Minimal & Fast** - Lightweight app with low memory footprint
 - **Privacy Focused** - No accounts, no personal data. The app sends one anonymous launch event (app version, macOS version, and a hash that changes daily) so I can see how many people use it. The receiving server is in [`stats-worker/`](stats-worker/).
 - **Dark Mode Support** - Follows your macOS appearance settings
@@ -100,7 +101,7 @@ Yes. The app is signed and notarized by Apple. It simply loads facebook.com/mess
 - Less resource usage than a full browser
 
 ### Does it support voice/video calls?
-Yes, all Messenger features work including voice and video calls.
+Yes, since v1.5.0. Open a chat and click the phone (voice) or camera (video) icon in the top-right corner; the call opens in its own window. The first time, macOS asks for microphone and camera access: click Allow. Screen sharing during calls isn't supported yet.
 
 ### My login isn't persisting?
 Make sure to quit the app with `Cmd+Q` (not just close the window) to save your session.
