@@ -10,7 +10,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 
 ## Download
 
-**[Download Messenger for Mac v1.5.2 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.5.2/MessengerApp-1.5.2.dmg)** | macOS 13+ · Apple Silicon and Intel
+**[Download Messenger for Mac v1.6.0 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.6.0/MessengerApp-1.6.0.dmg)** | macOS 13+ · Apple Silicon and Intel
 
 [![GitHub Release](https://img.shields.io/github/v/release/stefanminch/messenger-mac)](https://github.com/stefanminch/messenger-mac/releases)
 
@@ -23,6 +23,9 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 - **Persistent Login** - Stay logged in between app restarts
 - **Native Notifications** - Get notified of new messages
 - **Voice & Video Calls** - Call anyone from a chat; each call opens in its own window
+- **Text Size** - Make messages, the message box and the chat list bigger without zooming the whole page (View → Text Size)
+- **Custom CSS** - Restyle Messenger with your own stylesheet (View → Edit Custom CSS…)
+- **What's New** - See the latest changes after each update (also in the Help menu)
 - **Minimal & Fast** - Lightweight app with low memory footprint
 - **Privacy Focused** - No accounts, no personal data. The app sends one anonymous event when it starts and once a day while it keeps running (app version, macOS version, and a hash that changes daily) so I can see how many people use it. The receiving server is in [`stats-worker/`](stats-worker/).
 - **Dark Mode Support** - Follows your macOS appearance settings
@@ -40,8 +43,9 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 | `Cmd + Shift + S` | Show/hide the chat list |
 | `Cmd + [` / `Cmd + ]` | Back / forward |
 | `Cmd + Shift + M` | Back to your chats |
+| `Cmd + Option + =` / `Cmd + Option + -` | Bigger / smaller text |
 
-All settings (chat list visibility) are persisted across app restarts.
+All settings (chat list visibility, text size) are persisted across app restarts.
 
 ## Screenshots
 
@@ -51,7 +55,7 @@ All settings (chat list visibility) are persisted across app restarts.
 
 ## Installation
 
-1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.5.2/MessengerApp-1.5.2.dmg)
+1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.6.0/MessengerApp-1.6.0.dmg)
 2. Open the DMG
 3. Drag **MessengerApp** to your **Applications** folder
 4. Launch from Applications or Spotlight

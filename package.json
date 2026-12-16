@@ -1,6 +1,6 @@
 {
   "name": "messenger-app",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "description": "Standalone Facebook Messenger app for macOS",
   "main": "main.js",
   "scripts": {
@@ -17,7 +17,8 @@
     "appId": "com.stefan.messenger",
     "productName": "MessengerApp",
     "files": [
-      "main.js"
+      "main.js",
+      "RELEASE_NOTES.md"
     ],
     "mac": {
       "category": "public.app-category.social-networking",

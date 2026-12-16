@@ -1,5 +1,14 @@
 # Release Notes
 
+## v1.6.0 (2026-12-16)
+
+### New Features
+- **Text Size** - View → Text Size makes messages, the message box and the chat list bigger without zooming the whole page. Cmd+Option+= and Cmd+Option+− step through the sizes, and your choice is remembered. (suggested in #5)
+- **Custom CSS** - View → Edit Custom CSS… opens a stylesheet the app applies to Messenger, for full control over the look. Save it, then press Cmd+R.
+- **What's New** - This window: it shows once after each update, and anytime from the Help menu.
+
+---
+
 ## v1.5.2 (2026-12-16)
 
 ### Improvements

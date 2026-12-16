@@ -2,6 +2,7 @@ const { app, BrowserWindow, shell, Menu, session, dialog, net, nativeTheme } = r
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
 
 const CURRENT_VERSION = app.getVersion();
 const GITHUB_REPO = 'stefanminch/messenger-mac';
@@ -20,7 +21,15 @@ const GRANTED_PERMISSIONS = {
 };
 // The "sidebar" on facebook.com/messages is the chat list: the navigation holding thread links.
 // Selectors avoid aria-labels, which are translated into the user's Facebook language.
-const SIDEBAR_HIDDEN_CSS = '[role="navigation"]:has(a[href*="/t/"]) { display: none !important; }';
+const CHAT_LIST_HIDDEN_CSS = '[role="navigation"]:has(a[href*="/t/"]) { display: none !important; }';
+// View → Text Size presets, smallest first. Sizes apply to the text people read: Facebook
+// marks user-written text (messages, the message box, chat names and previews) with dir="auto".
+const TEXT_SIZES = [
+  { id: 'default', label: 'Default', px: null },
+  { id: 'large', label: 'Large', px: 18 },
+  { id: 'larger', label: 'Larger', px: 22 },
+  { id: 'largest', label: 'Largest', px: 28 }
+];
 // Unread chats in the chat list: Messenger shows their name and preview in bold
 const UNREAD_CHATS_SCRIPT = `[...document.querySelectorAll('[role="navigation"] [role="row"]')]
   .filter((row) => row.querySelector('a[href*="/t/"]') &&
@@ -40,6 +49,7 @@ let mainWindow;
 
 // Settings file path
 const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+const customCssPath = path.join(app.getPath('userData'), 'custom.css');
 
 // Load settings
 function loadSettings() {
@@ -48,7 +58,7 @@ function loadSettings() {
       return JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     }
   } catch (e) {}
-  return { chatListVisible: true, hasSeenWelcome: false, installId: crypto.randomUUID() };
+  return { chatListVisible: true, textSize: 'default', hasSeenWelcome: false, installId: crypto.randomUUID() };
 }
 
 // Save settings
@@ -63,6 +73,7 @@ let settings = loadSettings();
 // hides the whole chat list, so it starts over as chatListVisible instead of inheriting it.
 delete settings.sidebarVisible;
 settings.chatListVisible ??= true;
+if (!TEXT_SIZES.some((size) => size.id === settings.textSize)) settings.textSize = 'default';
 
 // Anonymous usage stats (packaged builds only): one event per launch, one per further UTC
 // day the app keeps running, plus one per install until the server accepts it. The install
@@ -238,14 +249,15 @@ function showWelcomeWindow() {
         <div class="section-title">Keyboard Shortcuts</div>
         <div class="shortcut"><span>New Message</span><span class="key">Cmd + N</span></div>
         <div class="shortcut"><span>Switch Conversations</span><span class="key">Cmd + 1-9</span></div>
-        <div class="shortcut"><span>Toggle Sidebar</span><span class="key">Cmd + Shift + S</span></div>
+        <div class="shortcut"><span>Show/Hide Chat List</span><span class="key">Cmd + Shift + S</span></div>
+        <div class="shortcut"><span>Text Size</span><span class="key">Cmd + Option + = / −</span></div>
       </div>
 
       <div class="section">
         <div class="section-title">Features</div>
         <div class="feature"><span class="feature-icon">⚡</span><span>Power Saving - Auto-throttles when in background</span></div>
         <div class="feature"><span class="feature-icon">💾</span><span>Persistent Login - Stay signed in between sessions</span></div>
-        <div class="feature"><span class="feature-icon">🎨</span><span>Sidebar visibility is remembered across restarts</span></div>
+        <div class="feature"><span class="feature-icon">🎨</span><span>Chat list and text size are remembered across restarts</span></div>
       </div>
 
       <button onclick="window.close()">Get Started</button>
@@ -317,8 +329,8 @@ function createWindow() {
 
   mainWindow.loadURL(MESSAGES_URL);
 
-  // Inserted CSS does not survive a new document, so re-apply the sidebar state on each one
-  mainWindow.webContents.on('dom-ready', () => applySidebarState({ newDocument: true }));
+  // Inserted CSS does not survive a new document, so re-apply the page styles on each one
+  mainWindow.webContents.on('dom-ready', () => applyPageStyles({ newDocument: true }));
 
   // Dock badge: unread chats. facebook.com's "(N)" title count also includes Facebook
   // notifications, so a title change only triggers a recount of the chat list. No timers,
@@ -381,30 +393,169 @@ app.on('web-contents-created', (event, contents) => {
 });
 
 // Toggle the chat list
-function toggleLeftSidebar() {
+function toggleChatList() {
   if (!mainWindow) return;
   settings.chatListVisible = !settings.chatListVisible;
   saveSettings(settings);
-  applySidebarState();
+  applyPageStyles();
 }
 
-let sidebarCssKey = null;
-let sidebarUpdate = Promise.resolve();
+// Stylesheets injected into Messenger by slot (chat list, text size, custom CSS).
+// Updates are chained so rapid changes cannot leave a stray stylesheet behind.
+const insertedStyles = new Map();
+let styleUpdate = Promise.resolve();
 
-// Hide the sidebar with an inserted stylesheet, which survives Messenger re-rendering it.
-// Updates are chained so rapid toggles cannot leave a stray stylesheet behind.
-function applySidebarState({ newDocument = false } = {}) {
+function wantedStyles() {
+  const textSize = TEXT_SIZES.find((size) => size.id === settings.textSize);
+  let customCss = '';
+  try {
+    customCss = fs.readFileSync(customCssPath, 'utf8');
+  } catch (e) {}
+  return {
+    chatList: settings.chatListVisible ? '' : CHAT_LIST_HIDDEN_CSS,
+    textSize: textSize.px ? `[dir="auto"] { font-size: ${textSize.px}px !important; line-height: 1.4 !important; }` : '',
+    custom: customCss
+  };
+}
+
+function applyPageStyles({ newDocument = false } = {}) {
   if (!mainWindow) return;
   const { webContents } = mainWindow;
-  sidebarUpdate = sidebarUpdate.then(async () => {
-    if (newDocument) sidebarCssKey = null;
-    if (!settings.chatListVisible && !sidebarCssKey) {
-      sidebarCssKey = await webContents.insertCSS(SIDEBAR_HIDDEN_CSS);
-    } else if (settings.chatListVisible && sidebarCssKey) {
-      await webContents.removeInsertedCSS(sidebarCssKey);
-      sidebarCssKey = null;
+  const wanted = wantedStyles();
+  styleUpdate = styleUpdate.then(async () => {
+    if (newDocument) insertedStyles.clear();
+    for (const [slot, css] of Object.entries(wanted)) {
+      const inserted = insertedStyles.get(slot);
+      if ((inserted?.css ?? '') === css) continue;
+      if (inserted) await webContents.removeInsertedCSS(inserted.key);
+      insertedStyles.delete(slot);
+      if (css) insertedStyles.set(slot, { css, key: await webContents.insertCSS(css) });
     }
   }).catch(() => {});
+}
+
+// Remembered across restarts; keeps the View → Text Size radio items in sync
+function setTextSize(id) {
+  settings.textSize = id;
+  saveSettings(settings);
+  const item = Menu.getApplicationMenu()?.getMenuItemById(`text-size-${id}`);
+  if (item) item.checked = true;
+  applyPageStyles();
+}
+
+function stepTextSize(step) {
+  const index = TEXT_SIZES.findIndex((size) => size.id === settings.textSize);
+  setTextSize(TEXT_SIZES[Math.min(TEXT_SIZES.length - 1, Math.max(0, index + step))].id);
+}
+
+const CUSTOM_CSS_TEMPLATE = `/* Custom CSS for Messenger for Mac, applied to facebook.com/messages
+   after the app's own styles. Save this file, then press Cmd+R in the app.
+
+   Example, bigger text everywhere:
+   span, div, p, a { font-size: 20px !important; line-height: 1.4 !important; }
+*/
+`;
+
+// Open custom.css in the default text editor, creating it with instructions first
+function editCustomCss() {
+  if (!fs.existsSync(customCssPath)) fs.writeFileSync(customCssPath, CUSTOM_CSS_TEMPLATE);
+  execFile('open', ['-t', customCssPath], () => {});
+}
+
+// Bundled RELEASE_NOTES.md sections ("## v1.6.0 ..."), newest first
+function readReleaseNotes() {
+  try {
+    return fs.readFileSync(path.join(__dirname, 'RELEASE_NOTES.md'), 'utf8')
+      .split(/^## /m).slice(1)
+      .map((text) => ({ version: text.match(/^v([\d.]+)/)?.[1], text }))
+      .filter((section) => section.version);
+  } catch (e) {
+    return [];
+  }
+}
+
+// Minimal Markdown for the release notes: ### headings, "- " list items, **bold**, `code`
+function releaseNotesToHtml(text) {
+  const inline = (s) => s
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`(.+?)`/g, '<code>$1</code>');
+  const [title, ...lines] = text.trim().split('\n');
+  let html = `<h2>${inline(title)}</h2>`;
+  let inList = false;
+  for (const line of lines) {
+    if (line.startsWith('- ')) {
+      if (!inList) html += '<ul>';
+      inList = true;
+      html += `<li>${inline(line.slice(2))}</li>`;
+      continue;
+    }
+    if (inList) html += '</ul>';
+    inList = false;
+    if (line.startsWith('### ')) html += `<h3>${inline(line.slice(4))}</h3>`;
+    else if (line.trim() && line.trim() !== '---') html += `<p>${inline(line)}</p>`;
+  }
+  return inList ? `${html}</ul>` : html;
+}
+
+// What's New: releases after sinceVersion up to this one (at most 3), or only this one
+function showWhatsNew(sinceVersion) {
+  const sections = readReleaseNotes()
+    .filter(({ version }) => !isNewerVersion(version, CURRENT_VERSION) &&
+      (sinceVersion ? isNewerVersion(version, sinceVersion) : version === CURRENT_VERSION))
+    .slice(0, 3);
+  if (!sections.length) return;
+
+  const whatsNewWindow = new BrowserWindow({
+    // A child window stays above the main window instead of opening behind it
+    parent: mainWindow ?? undefined,
+    width: 520,
+    height: 600,
+    minimizable: false,
+    maximizable: false,
+    titleBarStyle: 'hiddenInset',
+    webPreferences: { nodeIntegration: false, contextIsolation: true }
+  });
+  const html = `<!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+          background: linear-gradient(135deg, #0084ff 0%, #0062cc 100%);
+          color: white;
+          height: 100vh;
+          display: flex;
+          flex-direction: column;
+          padding: 40px 30px 24px;
+          -webkit-app-region: drag;
+        }
+        h1 { font-size: 24px; margin-bottom: 16px; }
+        .notes { flex: 1; overflow-y: auto; -webkit-app-region: no-drag; }
+        h2 { font-size: 15px; margin: 4px 0 8px; opacity: 0.85; }
+        h3 { font-size: 14px; margin: 12px 0 6px; }
+        ul { background: rgba(255,255,255,0.15); border-radius: 12px; padding: 10px 14px 10px 30px; margin-bottom: 8px; }
+        li { font-size: 13px; line-height: 1.45; padding: 3px 0; }
+        p { font-size: 13px; line-height: 1.45; margin-bottom: 6px; }
+        code { background: rgba(255,255,255,0.25); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+        button {
+          -webkit-app-region: no-drag;
+          background: white; color: #0084ff; border: none;
+          padding: 12px 32px; border-radius: 20px;
+          font-size: 15px; font-weight: 600; cursor: pointer;
+          display: block; margin: 16px auto 0;
+        }
+      </style>
+    </head>
+    <body>
+      <h1>What's New in Messenger for Mac</h1>
+      <div class="notes">${sections.map(({ text }) => releaseNotesToHtml(text)).join('')}</div>
+      <button onclick="window.close()">Got It</button>
+    </body>
+    </html>`;
+  whatsNewWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 }
 
 // Create new message
@@ -497,6 +648,23 @@ function createMenu() {
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { type: 'separator' },
+        {
+          label: 'Text Size',
+          submenu: [
+            ...TEXT_SIZES.map((size) => ({
+              id: `text-size-${size.id}`,
+              label: size.label,
+              type: 'radio',
+              checked: settings.textSize === size.id,
+              click: () => setTextSize(size.id)
+            })),
+            { type: 'separator' },
+            { label: 'Bigger', accelerator: 'CmdOrCtrl+Alt+=', click: () => stepTextSize(1) },
+            { label: 'Smaller', accelerator: 'CmdOrCtrl+Alt+-', click: () => stepTextSize(-1) }
+          ]
+        },
+        { label: 'Edit Custom CSS…', click: () => editCustomCss() },
+        { type: 'separator' },
         { role: 'togglefullscreen' },
         { type: 'separator' },
         { role: 'toggleDevTools', accelerator: 'CmdOrCtrl+Option+I' }
@@ -524,7 +692,7 @@ function createMenu() {
         { role: 'minimize' },
         { role: 'zoom' },
         { type: 'separator' },
-        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+Shift+S', click: () => toggleLeftSidebar() },
+        { label: 'Show/Hide Chat List', accelerator: 'CmdOrCtrl+Shift+S', click: () => toggleChatList() },
         { type: 'separator' },
         { role: 'front' }
       ]
@@ -532,6 +700,7 @@ function createMenu() {
     {
       label: 'Help',
       submenu: [
+        { label: `What's New in v${CURRENT_VERSION}`, click: () => showWhatsNew(null) },
         { label: 'Keyboard Shortcuts', click: () => showWelcomeWindow() },
         { type: 'separator' },
         { label: 'Check for Updates...', click: () => checkForUpdates(false) }
@@ -549,9 +718,20 @@ app.whenReady().then(() => {
   createWindow();
   reportUsage();
 
-  // Show welcome window on first launch
+  // First launch: welcome window. After an update: what's new since the version last run
+  // (unknown for updates from 1.5.2 and earlier, which then show this version's notes).
+  const lastSeenVersion = settings.lastSeenVersion;
   if (!settings.hasSeenWelcome) {
     setTimeout(() => showWelcomeWindow(), 1500);
+  } else if (lastSeenVersion !== CURRENT_VERSION) {
+    // Wait until the main window is on screen: it shows only after Messenger first paints
+    const open = () => setTimeout(() => showWhatsNew(lastSeenVersion), 500);
+    if (mainWindow.isVisible()) open();
+    else mainWindow.once('show', open);
+  }
+  if (lastSeenVersion !== CURRENT_VERSION) {
+    settings.lastSeenVersion = CURRENT_VERSION;
+    saveSettings(settings);
   }
 
   // Check for updates silently on startup, then daily: the app often stays open for weeks
