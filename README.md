@@ -26,7 +26,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 - **Text Size** - Make messages, the message box and the chat list bigger without zooming the whole page (View → Text Size)
 - **Custom CSS** - Restyle Messenger with your own stylesheet (View → Edit Custom CSS…)
 - **What's New** - See the latest changes after each update (also in the Help menu)
-- **Minimal & Fast** - Lightweight app with low memory footprint
+- **Lighter than a Browser Tab** - Messenger's page uses about half the memory it takes in Chrome (≈250 MB vs ≈490 MB, measured side by side on Apple Silicon)
 - **Privacy Focused** - No accounts, no personal data. The app sends one anonymous event when it starts and once a day while it keeps running (app version, macOS version, and a hash that changes daily) so I can see how many people use it. The receiving server is in [`stats-worker/`](stats-worker/).
 - **Dark Mode Support** - Follows your macOS appearance settings
 - **External Links** - Shared links open in your default browser
