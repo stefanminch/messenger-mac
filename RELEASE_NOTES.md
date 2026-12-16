@@ -1,5 +1,12 @@
 # Release Notes
 
+## v1.5.2 (2026-12-16)
+
+### Improvements
+- **Usage stats** - Days the app stays open without being relaunched now count as active too: the app sends one anonymous event per day while running, in addition to the one at launch
+
+---
+
 ## v1.5.1 (2026-12-15)
 
 ### Bug Fixes

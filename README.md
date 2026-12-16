@@ -10,7 +10,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 
 ## Download
 
-**[Download Messenger for Mac v1.5.1 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.5.1/MessengerApp-1.5.1.dmg)** | macOS 13+ · Apple Silicon and Intel
+**[Download Messenger for Mac v1.5.2 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.5.2/MessengerApp-1.5.2.dmg)** | macOS 13+ · Apple Silicon and Intel
 
 [![GitHub Release](https://img.shields.io/github/v/release/stefanminch/messenger-mac)](https://github.com/stefanminch/messenger-mac/releases)
 
@@ -24,7 +24,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 - **Native Notifications** - Get notified of new messages
 - **Voice & Video Calls** - Call anyone from a chat; each call opens in its own window
 - **Minimal & Fast** - Lightweight app with low memory footprint
-- **Privacy Focused** - No accounts, no personal data. The app sends one anonymous launch event (app version, macOS version, and a hash that changes daily) so I can see how many people use it. The receiving server is in [`stats-worker/`](stats-worker/).
+- **Privacy Focused** - No accounts, no personal data. The app sends one anonymous event when it starts and once a day while it keeps running (app version, macOS version, and a hash that changes daily) so I can see how many people use it. The receiving server is in [`stats-worker/`](stats-worker/).
 - **Dark Mode Support** - Follows your macOS appearance settings
 - **External Links** - Shared links open in your default browser
 - **Power Saving Mode** - Automatically throttles when in background to reduce CPU/battery usage
@@ -51,7 +51,7 @@ All settings (chat list visibility) are persisted across app restarts.
 
 ## Installation
 
-1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.5.1/MessengerApp-1.5.1.dmg)
+1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.5.2/MessengerApp-1.5.2.dmg)
 2. Open the DMG
 3. Drag **MessengerApp** to your **Applications** folder
 4. Launch from Applications or Spotlight

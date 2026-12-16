@@ -64,9 +64,9 @@ let settings = loadSettings();
 delete settings.sidebarVisible;
 settings.chatListVisible ??= true;
 
-// Anonymous usage stats (packaged builds only): one event per launch, plus one
-// per install until the server accepts it. The install ID never leaves the
-// machine; only sha256(installId + UTC day) is sent, so days cannot be linked.
+// Anonymous usage stats (packaged builds only): one event per launch, one per further UTC
+// day the app keeps running, plus one per install until the server accepts it. The install
+// ID never leaves the machine; only sha256(installId + UTC day) is sent, so days cannot be linked.
 function sendStatsEvent(event, onAccepted) {
   const day = new Date().toISOString().split('T')[0];
   const request = net.request({ method: 'POST', url: STATS_URL });
@@ -85,6 +85,18 @@ function sendStatsEvent(event, onAccepted) {
   }));
 }
 
+// UTC day this run last reported; the launch day is covered by app_started
+let lastActiveDay = null;
+
+// Apps often stay open for days: report each further day while running (app_active),
+// so those days count as active without inflating launches
+function reportActiveDay() {
+  const day = new Date().toISOString().split('T')[0];
+  if (day === lastActiveDay) return;
+  lastActiveDay = day;
+  sendStatsEvent('app_active');
+}
+
 function reportUsage() {
   if (!app.isPackaged) return;
   if (!settings.installId) {
@@ -92,6 +104,8 @@ function reportUsage() {
     saveSettings(settings);
   }
   sendStatsEvent('app_started');
+  lastActiveDay = new Date().toISOString().split('T')[0];
+  setInterval(reportActiveDay, 60 * 60 * 1000);
   if (!settings.installRegistered) {
     sendStatsEvent('install_registered', () => {
       settings.installRegistered = true;

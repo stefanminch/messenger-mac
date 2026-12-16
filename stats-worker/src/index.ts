@@ -4,7 +4,7 @@
 // generated per UTC day and stored in D1; every request deletes earlier
 // days' salts and counters.
 
-const EVENTS: Record<string, true> = { app_started: true, install_registered: true };
+const EVENTS: Record<string, true> = { app_started: true, app_active: true, install_registered: true };
 const INSTALL_HASH = /^[0-9a-f]{64}$/;
 const OS_VERSION = /^\d{1,2}(\.\d{1,3}){0,2}$/;
 const MAX_BODY_BYTES = 512;
