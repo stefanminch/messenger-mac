@@ -1,6 +1,6 @@
 {
   "name": "messenger-app",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Standalone Facebook Messenger app for macOS",
   "main": "main.js",
   "scripts": {
@@ -31,6 +31,12 @@
       "minimumSystemVersion": "13.0",
       "electronLanguages": ["en"],
       "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Messenger needs your microphone for voice and video calls.",
+        "NSCameraUsageDescription": "Messenger needs your camera for video calls."
+      },
       "gatekeeperAssess": false,
       "notarize": true
     },

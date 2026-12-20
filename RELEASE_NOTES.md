@@ -1,5 +1,15 @@
 # Release Notes
 
+## v1.6.1 (2026-12-20)
+
+### Bug Fixes
+- **Calls** - The other person can now hear and see you. The app was missing the macOS permissions for the microphone and camera, so calls sent silence and no picture. macOS now also asks for camera access the first time you turn video on. (#6)
+
+### Known Issues
+- **Notifications** - New messages don't show a macOS notification yet. A fix is in progress. (#6)
+
+---
+
 ## v1.6.0 (2026-12-16)
 
 ### New Features
