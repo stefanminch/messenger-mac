@@ -1,20 +1,21 @@
-const { app, BrowserWindow, shell, Menu, session, dialog, net, nativeTheme, Notification, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, Menu, session, dialog, net, nativeTheme, Notification, ipcMain, Tray, screen, desktopCapturer } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 
 const CURRENT_VERSION = app.getVersion();
-const GITHUB_REPO = 'stefanminch/messenger-mac';
 const STATS_URL = 'https://install-stats.looming.run/v1/event';
 const MESSENGER_DOMAINS = ['messenger.com', 'facebook.com'];
 // messenger.com was retired in April 2026; Messenger on the web lives here now
 const MESSAGES_URL = 'https://www.facebook.com/messages/';
-// Notifications, camera/microphone for calls, fullscreen video, copying to the clipboard,
-// and choosing the call audio output. Everything else is denied.
+// Notifications, camera/microphone for calls, screen sharing, fullscreen video, copying to
+// the clipboard, and choosing the call audio output. Everything else is denied.
 const GRANTED_PERMISSIONS = {
   notifications: true,
   media: true,
+  'display-capture': true,
   fullscreen: true,
   'clipboard-sanitized-write': true,
   'speaker-selection': true
@@ -30,6 +31,16 @@ const TEXT_SIZES = [
   { id: 'larger', label: 'Larger', px: 22 },
   { id: 'largest', label: 'Largest', px: 28 }
 ];
+// Facebook's top bar (Home, Watch, Marketplace, …) above the chats; hidden unless View → Show
+// Facebook Top Bar is on. Facebook's theme classes re-declare --header-height on inner
+// elements, so it is zeroed on every element; the classes below hard-code 56px instead.
+const TOP_BAR_HIDDEN_CSS = `[role="banner"] { display: none !important; }
+* { --header-height: 0px !important; }
+.x1b0t7gf { height: 100vh !important; }
+.x1hg998u { max-height: 100vh !important; }
+.xs440o7 { min-height: 100vh !important; }`;
+// Tracking parameters removed from links before they open in the browser
+const TRACKING_PARAM = /^(utm_[a-z]+|fbclid|gclid|dclid|msclkid|igshid|mc_eid)$/i;
 
 // Set app data path explicitly
 app.setPath('userData', path.join(app.getPath('appData'), 'MessengerApp'));
@@ -53,7 +64,15 @@ function loadSettings() {
       return JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     }
   } catch (e) {}
-  return { chatListVisible: true, textSize: 'default', hasSeenWelcome: false, installId: crypto.randomUUID() };
+  return {
+    chatListVisible: true,
+    textSize: 'default',
+    topBarVisible: false,
+    notificationPreview: true,
+    menuBarIcon: false,
+    hasSeenWelcome: false,
+    installId: crypto.randomUUID()
+  };
 }
 
 // Save settings
@@ -69,6 +88,9 @@ let settings = loadSettings();
 delete settings.sidebarVisible;
 settings.chatListVisible ??= true;
 if (!TEXT_SIZES.some((size) => size.id === settings.textSize)) settings.textSize = 'default';
+settings.topBarVisible ??= false;
+settings.notificationPreview ??= true;
+settings.menuBarIcon ??= false;
 
 // Anonymous usage stats (packaged builds only): one event per launch, one per further UTC
 // day the app keeps running, plus one per install until the server accepts it. The install
@@ -131,54 +153,90 @@ function isNewerVersion(a, b) {
   return false;
 }
 
-// Check for updates (only prompts for a release newer than the running version)
-function checkForUpdates(silent = false) {
-  // Without a parent window the dialog is app-modal and blocks the main process on macOS;
-  // skip background checks while the window is closed, the next one catches up.
-  if (silent && !mainWindow?.isVisible()) return;
+// Updates come from GitHub releases (latest-mac.yml, written by electron-builder). They
+// download in the background and install on the next quit; the user is offered a restart.
+autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.logger = null;
+let manualUpdateCheck = false;
+let downloadedUpdateVersion = null;
+let restartPromptPending = false;
 
-  const request = net.request({
-    method: 'GET',
-    url: `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`
-  });
+autoUpdater.on('update-available', (info) => {
+  if (!manualUpdateCheck) return;
+  manualUpdateCheck = false;
+  showMessage({ message: `Version ${info.version} is downloading`, detail: "You'll be asked to restart Messenger when it's ready." });
+});
+autoUpdater.on('update-not-available', () => {
+  if (!manualUpdateCheck) return;
+  manualUpdateCheck = false;
+  showMessage({ message: "You're up to date!", detail: `Version ${CURRENT_VERSION} is the latest.` });
+});
+autoUpdater.on('error', (error) => {
+  if (!manualUpdateCheck) return;
+  manualUpdateCheck = false;
+  showMessage({ message: "Couldn't check for updates", detail: String(error?.message ?? error).slice(0, 300) });
+});
+autoUpdater.on('update-downloaded', (info) => {
+  downloadedUpdateVersion = info.version;
+  promptRestartForUpdate();
+});
 
-  request.setHeader('User-Agent', `MessengerApp/${CURRENT_VERSION}`);
+// Background checks at launch and daily; manual ones (Help menu) report back either way.
+// Development runs have no update feed.
+function checkForUpdates(manual = false) {
+  if (!app.isPackaged) return;
+  if (downloadedUpdateVersion) {
+    if (manual) promptRestartForUpdate();
+    return;
+  }
+  manualUpdateCheck = manual;
+  autoUpdater.checkForUpdates().catch(() => {});
+}
 
-  request.on('response', (response) => {
-    let data = '';
-    response.on('data', (chunk) => { data += chunk; });
-    response.on('end', () => {
-      try {
-        const release = JSON.parse(data);
-        const latestVersion = release.tag_name.replace(/^v/, '');
-
-        if (isNewerVersion(latestVersion, CURRENT_VERSION)) {
-          dialog.showMessageBox(mainWindow, {
-            type: 'info',
-            title: 'Update Available',
-            message: `A new version (v${latestVersion}) is available!`,
-            detail: `You have v${CURRENT_VERSION}. Would you like to download the update?`,
-            buttons: ['Download', 'Later'],
-            defaultId: 0
-          }).then(({ response }) => {
-            if (response === 0) {
-              shell.openExternal(release.html_url);
-            }
-          });
-        } else if (!silent) {
-          dialog.showMessageBox(mainWindow, {
-            type: 'info',
-            title: 'No Updates',
-            message: 'You\'re up to date!',
-            detail: `Version ${CURRENT_VERSION} is the latest.`
-          });
-        }
-      } catch (e) {}
+// Offer the restart in the main window once it is on screen: a dialog without a window would
+// block the app. Declining is fine, the update installs the next time Messenger quits.
+function promptRestartForUpdate() {
+  if (restartPromptPending || !mainWindow) return;
+  restartPromptPending = true;
+  if (!mainWindow.isVisible()) {
+    mainWindow.once('show', () => {
+      restartPromptPending = false;
+      promptRestartForUpdate();
     });
+    return;
+  }
+  dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    message: `Version ${downloadedUpdateVersion} is ready to install`,
+    detail: 'Restart Messenger to finish updating. Otherwise it installs the next time you quit.',
+    buttons: ['Restart Now', 'Later'],
+    defaultId: 0,
+    cancelId: 1
+  }).then(({ response }) => {
+    restartPromptPending = false;
+    if (response === 0) restartToUpdate();
   });
+}
 
-  request.on('error', () => {});
-  request.end();
+// Flush cookies first (as on any quit), then let the updater quit, install and relaunch
+function restartToUpdate() {
+  isQuitting = true;
+  session.defaultSession.cookies.flushStore().finally(() => {
+    cookiesFlushed = true;
+    autoUpdater.quitAndInstall();
+  });
+}
+
+// Message sheet on the main window, shown first: without a window it would block the app
+function showMessage(options) {
+  showMainWindow();
+  return dialog.showMessageBox(mainWindow, { type: 'info', ...options });
+}
+
+function showMainWindow() {
+  if (!mainWindow) createWindow();
+  mainWindow.show();
+  mainWindow.focus();
 }
 
 // Show welcome window on first launch
@@ -246,6 +304,8 @@ function showWelcomeWindow() {
         <div class="shortcut"><span>Switch Conversations</span><span class="key">Cmd + 1-9</span></div>
         <div class="shortcut"><span>Show/Hide Chat List</span><span class="key">Cmd + Shift + S</span></div>
         <div class="shortcut"><span>Text Size</span><span class="key">Cmd + Option + = / −</span></div>
+        <div class="shortcut"><span>Search Chats</span><span class="key">Cmd + K</span></div>
+        <div class="shortcut"><span>Next / Previous Chat</span><span class="key">Cmd + Shift + ] / [</span></div>
       </div>
 
       <div class="section">
@@ -302,12 +362,66 @@ function setupSession() {
     } catch (e) {}
     callback(Object.hasOwn(GRANTED_PERMISSIONS, permission) && isMessengerHost(host));
   });
+
+  // Screen sharing in calls: macOS 15+ shows its own picker (the handler is not called);
+  // older versions share the main screen
+  ses.setDisplayMediaRequestHandler((request, callback) => {
+    let host = '';
+    try {
+      host = new URL(request.securityOrigin).hostname;
+    } catch (e) {}
+    if (!isMessengerHost(host)) return callback({});
+    desktopCapturer.getSources({ types: ['screen'] })
+      .then((sources) => callback(sources[0] ? { video: sources[0] } : {}))
+      .catch(() => callback({}));
+  }, { useSystemPicker: true });
+
+  // Downloads go straight to the Downloads folder, with progress on the Dock icon and a
+  // notification that reveals the file
+  ses.on('will-download', (event, item) => {
+    item.setSavePath(uniqueDownloadPath(item.getFilename()));
+    item.on('updated', () => {
+      const total = item.getTotalBytes();
+      if (total > 0) mainWindow?.setProgressBar(item.getReceivedBytes() / total);
+    });
+    item.once('done', (doneEvent, state) => {
+      mainWindow?.setProgressBar(-1);
+      if (state !== 'completed') return;
+      const savedPath = item.getSavePath();
+      app.dock?.downloadFinished(savedPath);
+      if (!Notification.isSupported()) return;
+      const notification = new Notification({ title: 'Download complete', body: path.basename(savedPath) });
+      shownNotifications.add(notification);
+      notification.on('close', () => shownNotifications.delete(notification));
+      notification.on('click', () => {
+        shownNotifications.delete(notification);
+        shell.showItemInFolder(savedPath);
+      });
+      notification.show();
+    });
+  });
+}
+
+// ~/Downloads/<name>, or "<name> (2).<ext>" and so on when that file exists
+function uniqueDownloadPath(filename) {
+  const dir = app.getPath('downloads');
+  const base = path.basename(filename) || 'download';
+  const { name, ext } = path.parse(base);
+  for (let n = 1; ; n++) {
+    const candidate = path.join(dir, n === 1 ? base : `${name} (${n})${ext}`);
+    if (!fs.existsSync(candidate)) return candidate;
+  }
 }
 
 function createWindow() {
+  // Restore the last size and position if they still overlap a connected display
+  const saved = settings.windowBounds;
+  const fits = ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(saved?.[key])) &&
+    screen.getAllDisplays().some(({ workArea: area }) =>
+      saved.x < area.x + area.width && saved.x + saved.width > area.x &&
+      saved.y < area.y + area.height && saved.y + saved.height > area.y);
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    ...(fits ? saved : { width: 1200, height: 800 }),
     minWidth: 400,
     minHeight: 600,
     // Show once Messenger has painted, on a matching background, to avoid a white flash
@@ -323,6 +437,14 @@ function createWindow() {
     }
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  const saveBounds = () => {
+    settings.windowBounds = mainWindow.getNormalBounds();
+    saveSettings(settings);
+  };
+  mainWindow.on('resized', saveBounds);
+  mainWindow.on('moved', saveBounds);
+  // Also on close (hiding or quitting), since moved/resized only follow drags by the user
+  mainWindow.on('close', saveBounds);
 
   mainWindow.loadURL(MESSAGES_URL);
 
@@ -362,6 +484,7 @@ ipcMain.on('unread-chats', (event, report) => {
 // preview while the window is not in front. A page's first report is only the baseline.
 function handleUnreadChats(chats, isFirstReport) {
   app.setBadgeCount(chats.length);
+  tray?.setTitle(chats.length ? String(chats.length) : '');
   const previous = knownUnread;
   knownUnread = new Map(chats.map((chat) => [chat.href, chat.preview]));
   if (isFirstReport || mainWindow.isFocused()) return;
@@ -370,19 +493,67 @@ function handleUnreadChats(chats, isFirstReport) {
   }
 }
 
+// Sender and message (or only the sender, see "Show Message Text in Notifications"); click
+// opens the chat, Reply answers from the notification
 function notifyNewMessage({ href, name, preview }) {
   if (!Notification.isSupported()) return;
-  const notification = new Notification({ title: name || 'Messenger', body: preview || 'New message' });
+  const notification = new Notification({
+    title: name || 'Messenger',
+    body: (settings.notificationPreview && preview) || 'New message',
+    hasReply: true,
+    replyPlaceholder: 'Reply…'
+  });
   shownNotifications.add(notification);
   notification.on('close', () => shownNotifications.delete(notification));
   notification.on('click', () => {
     shownNotifications.delete(notification);
-    if (!mainWindow) return;
-    mainWindow.show();
-    mainWindow.focus();
+    showMainWindow();
     openChat(href);
   });
+  notification.on('reply', (event) => {
+    shownNotifications.delete(notification);
+    sendQuickReply(href, event.reply);
+  });
   notification.show();
+}
+
+// Quick reply: open the chat in the (possibly hidden) window, type the reply into its message
+// box and press Return. If any step fails, show the chat with the text left in the box.
+async function sendQuickReply(href, text) {
+  if (!mainWindow || !text.trim()) return;
+  const { webContents } = mainWindow;
+  // Facebook's chat links end in "/", the page path does not
+  const threadPath = new URL(href, MESSAGES_URL).pathname.replace(/\/$/, '');
+  const messageBox = '[role="main"] [contenteditable="true"][role="textbox"]';
+  let typed = false;
+  try {
+    openChat(href);
+    // Polled from here: page timers are throttled while the window is hidden
+    for (let attempt = 0; attempt < 25 && !typed; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      typed = await webContents.executeJavaScript(`(() => {
+        const box = location.pathname.replace(/\\/$/, '') === ${JSON.stringify(threadPath)} && document.querySelector(${JSON.stringify(messageBox)});
+        if (!box) return false;
+        box.focus();
+        return document.execCommand('insertText', false, ${JSON.stringify(text)});
+      })()`);
+    }
+    if (typed) {
+      // Facebook's editor sends on a Return keydown in the message box; Electron's input
+      // events do not reach the hidden window, so the key is dispatched in the page
+      await webContents.executeJavaScript(`(() => {
+        const box = document.querySelector(${JSON.stringify(messageBox)});
+        const key = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
+        box?.dispatchEvent(new KeyboardEvent('keydown', key));
+        box?.dispatchEvent(new KeyboardEvent('keyup', key));
+      })()`);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const sent = await webContents.executeJavaScript(`!document.querySelector(${JSON.stringify(messageBox)})?.textContent.trim()`);
+      if (sent) return;
+    }
+  } catch (e) {}
+  showMainWindow();
+  if (!typed) openChat(href);
 }
 
 // Open a chat from its chat-list link: click it in the page, or load its URL if not listed
@@ -421,6 +592,9 @@ function openInBrowser(url) {
   } catch (e) {
     return;
   }
+  for (const key of [...target.searchParams.keys()]) {
+    if (TRACKING_PARAM.test(key)) target.searchParams.delete(key);
+  }
   if (['https:', 'http:', 'mailto:'].includes(target.protocol)) shell.openExternal(target.href);
 }
 
@@ -447,6 +621,36 @@ function toggleChatList() {
   applyPageStyles();
 }
 
+// Toggle Facebook's top bar
+function toggleTopBar() {
+  settings.topBarVisible = !settings.topBarVisible;
+  saveSettings(settings);
+  applyPageStyles();
+}
+
+let tray = null;
+
+// Optional menu bar icon: click shows Messenger, its title shows the unread count
+function setMenuBarIcon(enabled) {
+  settings.menuBarIcon = enabled;
+  saveSettings(settings);
+  if (!enabled) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (tray) return;
+  tray = new Tray(path.join(__dirname, 'assets', 'trayTemplate.png'));
+  tray.setToolTip('Messenger');
+  tray.setTitle(knownUnread.size ? String(knownUnread.size) : '');
+  tray.on('click', showMainWindow);
+  tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate([
+    { label: 'Show Messenger', click: showMainWindow },
+    { type: 'separator' },
+    { role: 'quit' }
+  ])));
+}
+
 // Stylesheets injected into Messenger by slot (chat list, text size, custom CSS).
 // Updates are chained so rapid changes cannot leave a stray stylesheet behind.
 const insertedStyles = new Map();
@@ -460,6 +664,7 @@ function wantedStyles() {
   } catch (e) {}
   return {
     chatList: settings.chatListVisible ? '' : CHAT_LIST_HIDDEN_CSS,
+    topBar: settings.topBarVisible ? '' : TOP_BAR_HIDDEN_CSS,
     textSize: textSize.px ? `[dir="auto"] { font-size: ${textSize.px}px !important; line-height: 1.4 !important; }` : '',
     custom: customCss
   };
@@ -644,6 +849,56 @@ function switchToConversation(n) {
   `).catch(() => {});
 }
 
+// Cmd+K: focus the search box above the chat list
+function focusChatSearch() {
+  if (!mainWindow) return;
+  mainWindow.webContents.executeJavaScript(`(() => {
+    const input = document.querySelector('[role="navigation"] input[type="search"], [role="navigation"] input[role="combobox"]');
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  })()`).catch(() => {});
+}
+
+// Cmd+Shift+] / [: open the next or previous chat in the list (rows hold several links to
+// the same chat, so they are de-duplicated by address)
+function stepChat(step) {
+  if (!mainWindow) return;
+  mainWindow.webContents.executeJavaScript(`(() => {
+    const chatList = document.querySelector('[role="navigation"]:has(a[href*="/t/"])');
+    if (!chatList) return;
+    const links = [...chatList.querySelectorAll('[role="row"] a[href*="/t/"]')];
+    const hrefs = [...new Set(links.map((link) => link.getAttribute('href')))];
+    const here = location.pathname.replace(/\\/$/, '');
+    const current = hrefs.findIndex((href) => href.replace(/\\/$/, '') === here);
+    const target = hrefs[current === -1 ? 0 : current + ${step}];
+    links.find((link) => link.getAttribute('href') === target)?.click();
+  })()`).catch(() => {});
+}
+
+// Help → Report a Bug / Suggest a Feature: a new GitHub issue with a short template and the
+// app and macOS versions filled in
+const ISSUE_TEMPLATES = {
+  bug: {
+    title: 'Bug: ',
+    body: '**What happened?**\n\n\n**What did you expect instead?**\n\n\n**Steps to reproduce**\n1. \n'
+  },
+  feature: {
+    title: 'Feature request: ',
+    body: '**What would you like the app to do?**\n\n\n**How would it help you?**\n\n'
+  }
+};
+
+function openIssue(kind) {
+  const { title, body } = ISSUE_TEMPLATES[kind];
+  const details = `\n---\nApp version: ${CURRENT_VERSION}\nmacOS: ${process.getSystemVersion()} (${process.arch})\n`;
+  const url = new URL('https://github.com/stefanminch/messenger-mac/issues/new');
+  url.searchParams.set('title', title);
+  url.searchParams.set('body', body + details);
+  shell.openExternal(url.href);
+}
+
 // Create application menu
 function createMenu() {
   const template = [
@@ -651,6 +906,23 @@ function createMenu() {
       label: app.name,
       submenu: [
         { role: 'about' },
+        { type: 'separator' },
+        {
+          label: 'Open at Login',
+          type: 'checkbox',
+          checked: app.getLoginItemSettings().openAtLogin,
+          click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked })
+        },
+        { label: 'Show in Menu Bar', type: 'checkbox', checked: settings.menuBarIcon, click: (item) => setMenuBarIcon(item.checked) },
+        {
+          label: 'Show Message Text in Notifications',
+          type: 'checkbox',
+          checked: settings.notificationPreview,
+          click: (item) => {
+            settings.notificationPreview = item.checked;
+            saveSettings(settings);
+          }
+        },
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
@@ -711,6 +983,7 @@ function createMenu() {
           ]
         },
         { label: 'Edit Custom CSS…', click: () => editCustomCss() },
+        { label: 'Show Facebook Top Bar', type: 'checkbox', checked: settings.topBarVisible, click: () => toggleTopBar() },
         { type: 'separator' },
         { role: 'togglefullscreen' },
         { type: 'separator' },
@@ -721,6 +994,9 @@ function createMenu() {
       label: 'Conversations',
       submenu: [
         { label: 'New Message', accelerator: 'CmdOrCtrl+N', click: () => createNewMessage() },
+        { label: 'Search Chats', accelerator: 'CmdOrCtrl+K', click: () => focusChatSearch() },
+        { label: 'Next Chat', accelerator: 'CmdOrCtrl+Shift+]', click: () => stepChat(1) },
+        { label: 'Previous Chat', accelerator: 'CmdOrCtrl+Shift+[', click: () => stepChat(-1) },
         { type: 'separator' },
         { label: 'Conversation 1', accelerator: 'CmdOrCtrl+1', click: () => switchToConversation(0) },
         { label: 'Conversation 2', accelerator: 'CmdOrCtrl+2', click: () => switchToConversation(1) },
@@ -750,7 +1026,10 @@ function createMenu() {
         { label: `What's New in v${CURRENT_VERSION}`, click: () => showWhatsNew(null) },
         { label: 'Keyboard Shortcuts', click: () => showWelcomeWindow() },
         { type: 'separator' },
-        { label: 'Check for Updates...', click: () => checkForUpdates(false) }
+        { label: 'Report a Bug…', click: () => openIssue('bug') },
+        { label: 'Suggest a Feature…', click: () => openIssue('feature') },
+        { type: 'separator' },
+        { label: 'Check for Updates…', click: () => checkForUpdates(true) }
       ]
     }
   ];
@@ -763,6 +1042,7 @@ app.whenReady().then(() => {
   createMenu();
   setupSession();
   createWindow();
+  if (settings.menuBarIcon) setMenuBarIcon(true);
   reportUsage();
 
   // First launch: welcome window. After an update: what's new since the version last run
@@ -781,14 +1061,11 @@ app.whenReady().then(() => {
     saveSettings(settings);
   }
 
-  // Check for updates silently on startup, then daily: the app often stays open for weeks
-  setTimeout(() => checkForUpdates(true), 5000);
-  setInterval(() => checkForUpdates(true), 24 * 60 * 60 * 1000);
+  // Check for updates on startup, then daily: the app often stays open for weeks
+  setTimeout(() => checkForUpdates(), 5000);
+  setInterval(() => checkForUpdates(), 24 * 60 * 60 * 1000);
 
-  app.on('activate', () => {
-    if (mainWindow) mainWindow.show();
-    else createWindow();
-  });
+  app.on('activate', showMainWindow);
 });
 
 app.on('window-all-closed', () => {

@@ -1,5 +1,26 @@
 # Release Notes
 
+## v1.7.0 (2026-12-20)
+
+### New Features
+- **Automatic updates** - From the next version on, updates download in the background. When one is ready you can restart right away, or it installs the next time you quit. This is the last update you install by hand.
+- **Quick reply** - Answer a message right from its notification
+- **Just your chats** - Facebook's top bar is hidden for more room. Bring it back with View → Show Facebook Top Bar.
+- **Screen sharing** - Share your screen during calls
+- **Menu bar icon** - Optional icon with the unread count (MessengerApp → Show in Menu Bar)
+- **Open at login** - MessengerApp → Open at Login
+- **Private notifications** - Turn off MessengerApp → Show Message Text in Notifications to show only who wrote
+- **Shortcuts** - Cmd+K searches your chats, Cmd+Shift+] and Cmd+Shift+[ move to the next and previous chat
+- **Downloads** - Saved photos and files go straight to your Downloads folder, with progress on the Dock icon
+- **Report a bug or suggest a feature** - Help → Report a Bug… and Help → Suggest a Feature… open a GitHub issue with your app and macOS version already filled in
+
+### Improvements
+- **Remembers your window** - Messenger opens where you left it, at the same size
+- **Cleaner links** - Links you open in the browser no longer carry tracking tags like fbclid or utm_source
+- **New app icon** - A white macOS-style icon that fits in with your other apps
+
+---
+
 ## v1.6.2 (2026-12-20)
 
 ### Bug Fixes

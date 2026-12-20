@@ -10,7 +10,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 
 ## Download
 
-**[Download Messenger for Mac v1.6.2 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.6.2/MessengerApp-1.6.2.dmg)** | macOS 13+ · Apple Silicon and Intel
+**[Download Messenger for Mac v1.7.0 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.7.0/MessengerApp-1.7.0.dmg)** | macOS 13+ · Apple Silicon and Intel
 
 [![GitHub Release](https://img.shields.io/github/v/release/stefanminch/messenger-mac)](https://github.com/stefanminch/messenger-mac/releases)
 
@@ -21,32 +21,38 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 - **Native macOS App** - Runs as a standalone application in your dock
 - **No Browser Required** - Access Messenger without opening Chrome, Safari, or Firefox
 - **Persistent Login** - Stay logged in between app restarts
-- **Native Notifications** - A macOS notification with the sender and message for each new message while the app is in the background; click it to open the chat
-- **Always Running** - Closing the window keeps the app running for notifications and the unread badge; quit with Cmd+Q
-- **Voice & Video Calls** - Call anyone from a chat; each call opens in its own window
+- **Native Notifications** - A macOS notification with the sender and message for each new message while the app is in the background; click it to open the chat, or reply right from the notification
+- **Always Running** - Closing the window keeps the app running for notifications and the unread badge; quit with Cmd+Q. Optional menu bar icon with the unread count, and Open at Login
+- **Voice & Video Calls** - Call anyone from a chat; each call opens in its own window, with screen sharing
+- **Just Your Chats** - Facebook's top bar is hidden for more room; bring it back with View → Show Facebook Top Bar
 - **Text Size** - Make messages, the message box and the chat list bigger without zooming the whole page (View → Text Size)
 - **Custom CSS** - Restyle Messenger with your own stylesheet (View → Edit Custom CSS…)
 - **What's New** - See the latest changes after each update (also in the Help menu)
 - **Lighter than a Browser Tab** - Messenger's page uses about half the memory it takes in Chrome (≈250 MB vs ≈490 MB, measured side by side on Apple Silicon)
 - **Privacy Focused** - No accounts, no personal data. The app sends one anonymous event when it starts and once a day while it keeps running (app version, macOS version, and a hash that changes daily) so I can see how many people use it. The receiving server is in [`stats-worker/`](stats-worker/).
 - **Dark Mode Support** - Follows your macOS appearance settings
-- **External Links** - Shared links open in your default browser
+- **External Links** - Shared links open in your default browser, without Facebook's redirect and tracking tags
+- **Downloads** - Photos and files you save go straight to your Downloads folder, with progress on the Dock icon
 - **Power Saving Mode** - Automatically throttles when in background to reduce CPU/battery usage
-- **Auto-Update Check** - Get notified when a new version is available
+- **Automatic Updates** - New versions download in the background and install with one click
+- **Remembers Your Window** - Opens where you left it, at the same size
 - **Keyboard Shortcuts** - Quick navigation with custom shortcuts
+- **Feedback** - Help → Report a Bug… or Suggest a Feature… opens a GitHub issue with your app and macOS version filled in
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 |----------|--------|
 | `Cmd + N` | New message |
+| `Cmd + K` | Search chats |
+| `Cmd + Shift + ]` / `Cmd + Shift + [` | Next / previous chat |
 | `Cmd + 1-9` | Switch to conversation 1-9 |
 | `Cmd + Shift + S` | Show/hide the chat list |
 | `Cmd + [` / `Cmd + ]` | Back / forward |
 | `Cmd + Shift + M` | Back to your chats |
 | `Cmd + Option + =` / `Cmd + Option + -` | Bigger / smaller text |
 
-All settings (chat list visibility, text size) are persisted across app restarts.
+All settings (chat list visibility, text size, top bar, window size and position) are persisted across app restarts. Notification text can be hidden under MessengerApp → Show Message Text in Notifications.
 
 ## Screenshots
 
@@ -56,7 +62,7 @@ All settings (chat list visibility, text size) are persisted across app restarts
 
 ## Installation
 
-1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.6.2/MessengerApp-1.6.2.dmg)
+1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.7.0/MessengerApp-1.7.0.dmg)
 2. Open the DMG
 3. Drag **MessengerApp** to your **Applications** folder
 4. Launch from Applications or Spotlight

@@ -1,6 +1,6 @@
 {
   "name": "messenger-app",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "description": "Standalone Facebook Messenger app for macOS",
   "main": "main.js",
   "scripts": {
@@ -19,7 +19,11 @@
     "files": [
       "main.js",
       "preload.js",
-      "RELEASE_NOTES.md"
+      "RELEASE_NOTES.md",
+      "assets/**"
+    ],
+    "publish": [
+      { "provider": "github", "owner": "stefanminch", "repo": "messenger-mac" }
     ],
     "mac": {
       "category": "public.app-category.social-networking",
@@ -44,5 +48,8 @@
     "dmg": {
       "artifactName": "${productName}-${version}.${ext}"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
