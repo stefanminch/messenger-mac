@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu, session, dialog, net, nativeTheme } = require('electron');
+const { app, BrowserWindow, shell, Menu, session, dialog, net, nativeTheme, Notification, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -30,11 +30,6 @@ const TEXT_SIZES = [
   { id: 'larger', label: 'Larger', px: 22 },
   { id: 'largest', label: 'Largest', px: 28 }
 ];
-// Unread chats in the chat list: Messenger shows their name and preview in bold
-const UNREAD_CHATS_SCRIPT = `[...document.querySelectorAll('[role="navigation"] [role="row"]')]
-  .filter((row) => row.querySelector('a[href*="/t/"]') &&
-    [...row.querySelectorAll('a span')].some((s) => s.textContent.trim().length > 1 && Number(getComputedStyle(s).fontWeight) >= 600))
-  .length`;
 
 // Set app data path explicitly
 app.setPath('userData', path.join(app.getPath('appData'), 'MessengerApp'));
@@ -140,7 +135,7 @@ function isNewerVersion(a, b) {
 function checkForUpdates(silent = false) {
   // Without a parent window the dialog is app-modal and blocks the main process on macOS;
   // skip background checks while the window is closed, the next one catches up.
-  if (silent && !mainWindow) return;
+  if (silent && !mainWindow?.isVisible()) return;
 
   const request = net.request({
     method: 'GET',
@@ -321,6 +316,8 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      // Watches the chat list for the badge and notifications (see preload.js)
+      preload: path.join(__dirname, 'preload.js'),
       // Cache compiled scripts on first run so later launches parse Messenger's JS faster
       v8CacheOptions: 'bypassHeatCheck'
     }
@@ -332,22 +329,72 @@ function createWindow() {
   // Inserted CSS does not survive a new document, so re-apply the page styles on each one
   mainWindow.webContents.on('dom-ready', () => applyPageStyles({ newDocument: true }));
 
-  // Dock badge: unread chats. facebook.com's "(N)" title count also includes Facebook
-  // notifications, so a title change only triggers a recount of the chat list. No timers,
-  // so the throttled background page is not woken up; stale recounts are ignored.
-  let badgeRequest = 0;
-  mainWindow.on('page-title-updated', () => {
-    const request = ++badgeRequest;
-    mainWindow.webContents.executeJavaScript(UNREAD_CHATS_SCRIPT)
-      .then((count) => {
-        if (request === badgeRequest) app.setBadgeCount(count);
-      })
-      .catch(() => {});
+  // Closing the window hides it, so Messenger keeps running for the badge and notifications;
+  // Cmd+Q quits for real
+  mainWindow.on('close', (event) => {
+    if (isQuitting) return;
+    event.preventDefault();
+    mainWindow.hide();
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+}
+
+let isQuitting = false;
+// Unread chats from the last report (link → preview)
+let knownUnread = new Map();
+// Keeps shown notifications referenced, so their click handlers survive garbage collection
+const shownNotifications = new Set();
+
+// Reports from preload.js; only the main window's page is trusted, and only plain strings kept
+ipcMain.on('unread-chats', (event, report) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !Array.isArray(report?.chats)) return;
+  const chats = report.chats
+    .filter((chat) => typeof chat?.href === 'string' && chat.href.startsWith('/'))
+    .slice(0, 50)
+    .map((chat) => ({ href: chat.href, name: String(chat.name ?? '').slice(0, 100), preview: String(chat.preview ?? '').slice(0, 300) }));
+  handleUnreadChats(chats, report.first === true);
+});
+
+// Dock badge = unread chats; a notification for each chat that became unread or got a new
+// preview while the window is not in front. A page's first report is only the baseline.
+function handleUnreadChats(chats, isFirstReport) {
+  app.setBadgeCount(chats.length);
+  const previous = knownUnread;
+  knownUnread = new Map(chats.map((chat) => [chat.href, chat.preview]));
+  if (isFirstReport || mainWindow.isFocused()) return;
+  for (const chat of chats) {
+    if (previous.get(chat.href) !== chat.preview) notifyNewMessage(chat);
+  }
+}
+
+function notifyNewMessage({ href, name, preview }) {
+  if (!Notification.isSupported()) return;
+  const notification = new Notification({ title: name || 'Messenger', body: preview || 'New message' });
+  shownNotifications.add(notification);
+  notification.on('close', () => shownNotifications.delete(notification));
+  notification.on('click', () => {
+    shownNotifications.delete(notification);
+    if (!mainWindow) return;
+    mainWindow.show();
+    mainWindow.focus();
+    openChat(href);
+  });
+  notification.show();
+}
+
+// Open a chat from its chat-list link: click it in the page, or load its URL if not listed
+function openChat(href) {
+  const selector = `a[href=${JSON.stringify(href)}]`;
+  mainWindow.webContents
+    .executeJavaScript(`(() => { const link = document.querySelector(${JSON.stringify(selector)}); if (link) link.click(); return !!link; })()`)
+    .then((clicked) => {
+      const url = new URL(href, MESSAGES_URL).href;
+      if (!clicked && isInternalUrl(url)) mainWindow.loadURL(url);
+    })
+    .catch(() => {});
 }
 
 // Facebook/Messenger pages stay in the app (chats, login, 2FA and captcha checkpoints, calls)
@@ -739,9 +786,8 @@ app.whenReady().then(() => {
   setInterval(() => checkForUpdates(true), 24 * 60 * 60 * 1000);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
+    if (mainWindow) mainWindow.show();
+    else createWindow();
   });
 });
 
@@ -755,6 +801,7 @@ app.on('window-all-closed', () => {
 // before-quit handlers, so hold the quit until the flush finishes, then quit again.
 let cookiesFlushed = false;
 app.on('before-quit', (event) => {
+  isQuitting = true;
   if (cookiesFlushed) return;
   event.preventDefault();
   app.setBadgeCount(0);

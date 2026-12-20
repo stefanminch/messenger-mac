@@ -1,5 +1,16 @@
 # Release Notes
 
+## v1.6.2 (2026-12-20)
+
+### Bug Fixes
+- **Notifications** - New messages show a macOS notification again, with the sender and the message. Click it to open the chat. The first time, macOS asks whether MessengerApp may send notifications: choose Allow. A Focus mode like Do Not Disturb still hides them. (#6)
+- **Unread badge** - Updates reliably, even when you have more than 20 Facebook notifications
+
+### Improvements
+- **Always running** - Closing the window now keeps the app running in the background, so notifications and the badge keep working. Click the Dock icon to bring it back, or quit with Cmd+Q.
+
+---
+
 ## v1.6.1 (2026-12-20)
 
 ### Bug Fixes
