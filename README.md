@@ -10,7 +10,7 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 
 ## Download
 
-**[Download Messenger for Mac v1.7.0 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.7.0/MessengerApp-1.7.0.dmg)** | macOS 13+ · Apple Silicon and Intel
+**[Download Messenger for Mac v1.8.0 (DMG)](https://github.com/stefanminch/messenger-mac/releases/download/v1.8.0/MessengerApp-1.8.0.dmg)** | macOS 13+ · Apple Silicon and Intel
 
 [![GitHub Release](https://img.shields.io/github/v/release/stefanminch/messenger-mac)](https://github.com/stefanminch/messenger-mac/releases)
 
@@ -30,11 +30,11 @@ A standalone desktop app for Facebook Messenger on macOS. Chat with friends with
 - **What's New** - See the latest changes after each update (also in the Help menu)
 - **Lighter than a Browser Tab** - Messenger's page uses about half the memory it takes in Chrome (≈250 MB vs ≈490 MB, measured side by side on Apple Silicon)
 - **Privacy Focused** - No accounts, no personal data. The app sends one anonymous event when it starts and once a day while it keeps running (app version, macOS version, and a hash that changes daily) so I can see how many people use it. The receiving server is in [`stats-worker/`](stats-worker/).
-- **Dark Mode Support** - Follows your macOS appearance settings
+- **Dark Mode Support** - Follows your macOS appearance settings, with an optional pure black theme for OLED and XDR displays (View → Pure Black Dark Mode)
 - **External Links** - Shared links open in your default browser, without Facebook's redirect and tracking tags
 - **Downloads** - Photos and files you save go straight to your Downloads folder, with progress on the Dock icon
 - **Power Saving Mode** - Automatically throttles when in background to reduce CPU/battery usage
-- **Automatic Updates** - New versions download in the background and install with one click
+- **Automatic Updates** - New versions download in the background and install with one click. Prefer to review releases first? Turn off MessengerApp → Install Updates Automatically and the app only tells you when a new version is out
 - **Remembers Your Window** - Opens where you left it, at the same size
 - **Keyboard Shortcuts** - Quick navigation with custom shortcuts
 - **Feedback** - Help → Report a Bug… or Suggest a Feature… opens a GitHub issue with your app and macOS version filled in
@@ -62,7 +62,7 @@ All settings (chat list visibility, text size, top bar, window size and position
 
 ## Installation
 
-1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.7.0/MessengerApp-1.7.0.dmg)
+1. Download the [DMG file](https://github.com/stefanminch/messenger-mac/releases/download/v1.8.0/MessengerApp-1.8.0.dmg)
 2. Open the DMG
 3. Drag **MessengerApp** to your **Applications** folder
 4. Launch from Applications or Spotlight

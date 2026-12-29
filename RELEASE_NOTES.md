@@ -1,5 +1,16 @@
 # Release Notes
 
+## v1.8.0 (2026-12-30)
+
+### New Features
+- **Pure black dark mode** - View → Pure Black Dark Mode turns Facebook's dark gray backgrounds black, easier on the eyes on OLED and XDR displays. Menus and incoming messages stay slightly lighter so they still stand out. Works when Facebook's dark mode is on. (suggested in #7)
+- **Choose how updates install** - Turn off MessengerApp → Install Updates Automatically and nothing downloads in the background: when a new version is out, the app tells you and you pick Install Update, View Release to read what changed on GitHub first, or Later. (suggested in #8)
+
+### Improvements
+- **Update progress** - While an update you asked for downloads, its progress shows on the Dock icon
+
+---
+
 ## v1.7.0 (2026-12-20)
 
 ### New Features
