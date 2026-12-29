@@ -39,6 +39,30 @@ const TOP_BAR_HIDDEN_CSS = `[role="banner"] { display: none !important; }
 .x1b0t7gf { height: 100vh !important; }
 .x1hg998u { max-height: 100vh !important; }
 .xs440o7 { min-height: 100vh !important; }`;
+// View → Pure Black Dark Mode: Facebook's dark theme with black instead of dark gray surfaces,
+// for OLED and XDR displays. Facebook sets its dark palette as variables on .__fb-dark-mode
+// (the root and any element forced dark), so light mode is untouched. Menus, popovers and
+// incoming message bubbles stay a little lighter so they still stand out from the background.
+const PURE_BLACK_CSS = `.__fb-dark-mode:root, .__fb-dark-mode {
+  --web-wash: #000 !important;
+  --surface-background: #000 !important;
+  --card-background: #000 !important;
+  --messenger-card-background: #000 !important;
+  --messenger-reply-background: #000 !important;
+  --nav-bar-background: #000 !important;
+  --nav-bar-background-gradient: linear-gradient(to top, #000, rgba(0,0,0,.9), rgba(0,0,0,.7), rgba(0,0,0,.4), rgba(0,0,0,0)) !important;
+  --nav-bar-background-gradient-wash: linear-gradient(to top, #000, rgba(0,0,0,.9), rgba(0,0,0,.7), rgba(0,0,0,.4), rgba(0,0,0,0)) !important;
+  --input-background: #000 !important;
+  --input-background-disabled: #000 !important;
+  --toast-background: #121212 !important;
+  --popover-card-background: #121212 !important;
+  --popover-background: #1c1c1c !important;
+  --card-background-flat: #1a1a1a !important;
+  --comment-background: #1c1c1c !important;
+  --chat-incoming-message-bubble-background-color: #262626 !important;
+  --divider: #262626 !important;
+  --media-outer-border: #262626 !important;
+}`;
 // Tracking parameters removed from links before they open in the browser
 const TRACKING_PARAM = /^(utm_[a-z]+|fbclid|gclid|dclid|msclkid|igshid|mc_eid)$/i;
 
@@ -70,6 +94,8 @@ function loadSettings() {
     topBarVisible: false,
     notificationPreview: true,
     menuBarIcon: false,
+    autoUpdate: true,
+    pureBlack: false,
     hasSeenWelcome: false,
     installId: crypto.randomUUID()
   };
@@ -91,6 +117,8 @@ if (!TEXT_SIZES.some((size) => size.id === settings.textSize)) settings.textSize
 settings.topBarVisible ??= false;
 settings.notificationPreview ??= true;
 settings.menuBarIcon ??= false;
+settings.autoUpdate ??= true;
+settings.pureBlack ??= false;
 
 // Anonymous usage stats (packaged builds only): one event per launch, one per further UTC
 // day the app keeps running, plus one per install until the server accepts it. The install
@@ -153,18 +181,48 @@ function isNewerVersion(a, b) {
   return false;
 }
 
-// Updates come from GitHub releases (latest-mac.yml, written by electron-builder). They
-// download in the background and install on the next quit; the user is offered a restart.
-autoUpdater.autoInstallOnAppQuit = true;
+// Updates come from GitHub releases (latest-mac.yml, written by electron-builder). With
+// MessengerApp → Install Updates Automatically on (the default) they download in the background
+// and install on the next quit; the user is offered a restart. Off, the app only says a new
+// version is available and downloads nothing until the user picks Install Update.
 autoUpdater.logger = null;
 let manualUpdateCheck = false;
 let downloadedUpdateVersion = null;
 let restartPromptPending = false;
+// Notify-only mode: the newest version offered this run, so daily checks do not offer it again
+let offeredUpdateVersion = null;
+let updateOfferPending = false;
+// A download the user asked for (Install Update, or a manual check that found an update):
+// { version, percent }, with progress on the Dock icon until it finishes or fails
+let updateDownload = null;
+
+function applyUpdateMode() {
+  autoUpdater.autoDownload = settings.autoUpdate;
+  autoUpdater.autoInstallOnAppQuit = settings.autoUpdate;
+}
+applyUpdateMode();
+
+function setAutoUpdate(enabled) {
+  settings.autoUpdate = enabled;
+  saveSettings(settings);
+  applyUpdateMode();
+  // Fetch a pending update now instead of at the next daily check
+  if (enabled) checkForUpdates();
+}
 
 autoUpdater.on('update-available', (info) => {
-  if (!manualUpdateCheck) return;
+  const manual = manualUpdateCheck;
   manualUpdateCheck = false;
-  showMessage({ message: `Version ${info.version} is downloading`, detail: "You'll be asked to restart Messenger when it's ready." });
+  if (!settings.autoUpdate) {
+    offerUpdate(info.version, manual);
+    return;
+  }
+  if (manual) showUpdateDownload(info.version);
+});
+autoUpdater.on('download-progress', ({ percent }) => {
+  if (!updateDownload) return;
+  updateDownload.percent = percent;
+  mainWindow?.setProgressBar(percent / 100);
 });
 autoUpdater.on('update-not-available', () => {
   if (!manualUpdateCheck) return;
@@ -172,14 +230,72 @@ autoUpdater.on('update-not-available', () => {
   showMessage({ message: "You're up to date!", detail: `Version ${CURRENT_VERSION} is the latest.` });
 });
 autoUpdater.on('error', (error) => {
+  endUpdateDownload();
   if (!manualUpdateCheck) return;
   manualUpdateCheck = false;
   showMessage({ message: "Couldn't check for updates", detail: String(error?.message ?? error).slice(0, 300) });
 });
 autoUpdater.on('update-downloaded', (info) => {
+  endUpdateDownload();
   downloadedUpdateVersion = info.version;
   promptRestartForUpdate();
 });
+
+// Start (or report) the progress of a download the user asked for
+function showUpdateDownload(version) {
+  updateDownload ??= { version, percent: 0 };
+  mainWindow?.setProgressBar(updateDownload.percent / 100);
+  const done = updateDownload.percent >= 1 ? `${Math.floor(updateDownload.percent)}% done. ` : '';
+  showMessage({
+    message: `Version ${version} is downloading`,
+    detail: `${done}Progress shows on the Dock icon. Keep Messenger open: you'll be asked to restart it when the update is ready.`
+  });
+}
+
+function endUpdateDownload() {
+  if (!updateDownload) return;
+  updateDownload = null;
+  mainWindow?.setProgressBar(-1);
+}
+
+// Notify-only mode: offer a new version once per run (again on manual checks), in the main window
+// once it is on screen. Install Update downloads it, then offers the restart as usual.
+function offerUpdate(version, manual) {
+  if (!mainWindow) return;
+  // Already open, or waiting for the window: a manual check brings the window up to show it
+  if (updateOfferPending) {
+    if (manual) showMainWindow();
+    return;
+  }
+  if (!manual && version === offeredUpdateVersion) return;
+  offeredUpdateVersion = version;
+  if (!manual && !mainWindow.isVisible()) {
+    updateOfferPending = true;
+    mainWindow.once('show', () => {
+      updateOfferPending = false;
+      offerUpdate(version, true);
+    });
+    return;
+  }
+  updateOfferPending = true;
+  showMessage({
+    message: `Version ${version} is available`,
+    detail: `You have version ${CURRENT_VERSION}. Review the release on GitHub, or install it now. Updates are not installed automatically (MessengerApp → Install Updates Automatically).`,
+    buttons: ['Install Update', 'View Release', 'Later'],
+    defaultId: 0,
+    cancelId: 2
+  }).then(({ response }) => {
+    updateOfferPending = false;
+    if (response === 1) shell.openExternal(`https://github.com/stefanminch/messenger-mac/releases/tag/v${version}`);
+    if (response !== 0) return;
+    // The user chose this update: if they restart later, it still installs on quit
+    autoUpdater.autoInstallOnAppQuit = true;
+    showUpdateDownload(version);
+    autoUpdater.downloadUpdate().catch((error) => {
+      showMessage({ message: "Couldn't download the update", detail: String(error?.message ?? error).slice(0, 300) });
+    });
+  });
+}
 
 // Background checks at launch and daily; manual ones (Help menu) report back either way.
 // Development runs have no update feed.
@@ -187,6 +303,11 @@ function checkForUpdates(manual = false) {
   if (!app.isPackaged) return;
   if (downloadedUpdateVersion) {
     if (manual) promptRestartForUpdate();
+    return;
+  }
+  // Checking again mid-download would offer the same update again
+  if (updateDownload) {
+    if (manual) showUpdateDownload(updateDownload.version);
     return;
   }
   manualUpdateCheck = manual;
@@ -208,7 +329,9 @@ function promptRestartForUpdate() {
   dialog.showMessageBox(mainWindow, {
     type: 'info',
     message: `Version ${downloadedUpdateVersion} is ready to install`,
-    detail: 'Restart Messenger to finish updating. Otherwise it installs the next time you quit.',
+    detail: autoUpdater.autoInstallOnAppQuit
+      ? 'Restart Messenger to finish updating. Otherwise it installs the next time you quit.'
+      : 'Restart Messenger to finish updating.',
     buttons: ['Restart Now', 'Later'],
     defaultId: 0,
     cancelId: 1
@@ -426,7 +549,7 @@ function createWindow() {
     minHeight: 600,
     // Show once Messenger has painted, on a matching background, to avoid a white flash
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#242526' : '#ffffff',
+    backgroundColor: windowBackgroundColor(),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -628,6 +751,20 @@ function toggleTopBar() {
   applyPageStyles();
 }
 
+// Shown before Messenger paints and behind it while it loads: matches Facebook's dark or light wash
+function windowBackgroundColor() {
+  if (!nativeTheme.shouldUseDarkColors) return '#ffffff';
+  return settings.pureBlack ? '#000000' : '#242526';
+}
+
+// Toggle pure black backgrounds for Facebook's dark mode
+function togglePureBlack() {
+  settings.pureBlack = !settings.pureBlack;
+  saveSettings(settings);
+  mainWindow?.setBackgroundColor(windowBackgroundColor());
+  applyPageStyles();
+}
+
 let tray = null;
 
 // Optional menu bar icon: click shows Messenger, its title shows the unread count
@@ -665,6 +802,7 @@ function wantedStyles() {
   return {
     chatList: settings.chatListVisible ? '' : CHAT_LIST_HIDDEN_CSS,
     topBar: settings.topBarVisible ? '' : TOP_BAR_HIDDEN_CSS,
+    pureBlack: settings.pureBlack ? PURE_BLACK_CSS : '',
     textSize: textSize.px ? `[dir="auto"] { font-size: ${textSize.px}px !important; line-height: 1.4 !important; }` : '',
     custom: customCss
   };
@@ -914,6 +1052,7 @@ function createMenu() {
           click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked })
         },
         { label: 'Show in Menu Bar', type: 'checkbox', checked: settings.menuBarIcon, click: (item) => setMenuBarIcon(item.checked) },
+        { label: 'Install Updates Automatically', type: 'checkbox', checked: settings.autoUpdate, click: (item) => setAutoUpdate(item.checked) },
         {
           label: 'Show Message Text in Notifications',
           type: 'checkbox',
@@ -984,6 +1123,7 @@ function createMenu() {
         },
         { label: 'Edit Custom CSS…', click: () => editCustomCss() },
         { label: 'Show Facebook Top Bar', type: 'checkbox', checked: settings.topBarVisible, click: () => toggleTopBar() },
+        { label: 'Pure Black Dark Mode', type: 'checkbox', checked: settings.pureBlack, click: () => togglePureBlack() },
         { type: 'separator' },
         { role: 'togglefullscreen' },
         { type: 'separator' },
