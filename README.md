@@ -106,6 +106,15 @@ No, this is an unofficial wrapper around facebook.com/messages (Meta retired mes
 ### Is it safe?
 Yes. The app is signed and notarized by Apple. It simply loads facebook.com/messages in a native window - no modifications to Messenger itself.
 
+### Can I check a download was built from this source?
+Yes, for releases after v1.8.0. They are built, signed and notarized by [GitHub Actions](.github/workflows/release.yml) from the tagged commit, with dependencies pinned by `package-lock.json`, and every file carries a build provenance attestation. With the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify MessengerApp-X.Y.Z-arm64.dmg --repo stefanminch/messenger-mac
+```
+
+If you turn off MessengerApp → Install Updates Automatically, the app tells you about a new version and you can review the release before installing it.
+
 ### Why use this instead of the browser?
 - Dedicated app in your dock
 - Separate from browser tabs
